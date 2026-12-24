@@ -12,7 +12,11 @@ import pytest_asyncio
 from websockets.asyncio.server import Server, ServerConnection, serve
 from websockets.http11 import Request, Response
 
-from moonraker_client import MoonrakerAuthError, MoonrakerConnectionError
+from moonraker_client import (
+    AsyncMoonrakerClient,
+    MoonrakerAuthError,
+    MoonrakerConnectionError,
+)
 from moonraker_client._transport import WebSocketTransport
 
 
@@ -24,6 +28,16 @@ class FakeMoonraker:
         self.reject_with: HTTPStatus | None = None
         self._server: Server | None = None
         self._connections: set[ServerConnection] = set()
+
+    @property
+    def open_connections(self) -> int:
+        return len(self._connections)
+
+    async def notify(self, method: str, *params: object) -> None:
+        for connection in list(self._connections):
+            await connection.send(
+                json.dumps({"jsonrpc": "2.0", "method": method, "params": list(params)})
+            )
 
     async def start(self) -> None:
         self._server = await serve(
@@ -144,3 +158,27 @@ async def test_connect_raises_connection_error_on_server_error(server: FakeMoonr
     server.reject_with = HTTPStatus.BAD_GATEWAY
     with pytest.raises(MoonrakerConnectionError):
         await make_transport(server.url).connect()
+
+
+async def test_connecting_while_reconnecting_leaves_one_connection(
+    server: FakeMoonraker,
+) -> None:
+    """The transport that was waiting to reconnect must not live on beside the new one."""
+    client = AsyncMoonrakerClient(server.url.replace("ws://", "http://").replace("/websocket", ""))
+    received: list[object] = []
+    await client.connect_websocket()
+    assert client._ws is not None
+    client._ws._max_reconnect_delay = 0.05
+    client.on("notify_gcode_response", received.append)
+
+    await server.close_clients(1001, "Server Shutdown")
+    await wait_for(lambda: not client.websocket_connected)
+    await client.connect_websocket()
+    await asyncio.sleep(0.2)  # longer than the old transport's reconnect delay
+
+    assert server.open_connections == 1
+    await server.notify("notify_gcode_response", "ok")
+    await wait_for(lambda: received == [["ok"]])
+
+    await client.close()
+    await wait_for(lambda: server.open_connections == 0)

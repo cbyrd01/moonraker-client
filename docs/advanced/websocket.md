@@ -107,5 +107,9 @@ Moonraker treats a reconnected client as a new connection. Handlers registered w
 `client.on()` stay in place, but call `identify()` and `subscribe_objects()` again to
 resume status updates.
 
-A rejected handshake (401 or 403) raises `MoonrakerAuthError` from `connect_websocket()`.
-During a reconnect it ends the retries instead.
+Moonraker itself accepts a connection with a wrong API key or an expired token, and answers the
+calls made on it with a `JsonRpcError` ("Unauthorized"). `identify()` right after connecting shows
+whether the credentials work.
+
+A proxy in front of Moonraker can reject the handshake. A 401 or 403 raises `MoonrakerAuthError`
+from `connect_websocket()`. During a reconnect it ends the retries instead.
