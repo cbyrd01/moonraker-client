@@ -51,7 +51,7 @@ class ServerMixin:
             params["count"] = count
         return self._request("GET", "/server/gcode_store", params=params)
 
-    def server_logs_rollover(self, application: str = "*all*") -> Any:
+    def server_logs_rollover(self, application: str | None = None) -> Any:
         """Rollover Logs
 
         Requests a manual rollover for log files registered with Moonraker's
@@ -67,7 +67,7 @@ class ServerMixin:
         - A print is in progress
 
         Args:
-            application: The name of the application for which the log should be rolled over.  Can be `mo (optional)
+            application: "moonraker" or "klipper". Both when left out.
 
         JSON-RPC method: server.logs.rollover
         """
@@ -211,7 +211,7 @@ class AsyncServerMixin:
             params["count"] = count
         return await self._request("GET", "/server/gcode_store", params=params)
 
-    async def server_logs_rollover(self, application: str = "*all*") -> Any:
+    async def server_logs_rollover(self, application: str | None = None) -> Any:
         """Rollover Logs
 
         Requests a manual rollover for log files registered with Moonraker's
@@ -227,7 +227,7 @@ class AsyncServerMixin:
         - A print is in progress
 
         Args:
-            application: The name of the application for which the log should be rolled over.  Can be `mo (optional)
+            application: "moonraker" or "klipper". Both when left out.
 
         JSON-RPC method: server.logs.rollover
         """

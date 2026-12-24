@@ -4,7 +4,17 @@
 
 - New methods for Spoolman (`server_spoolman_status()`, `server_spoolman_get_spool_id()`, `server_spoolman_set_spool_id()`, `server_spoolman_proxy()`) and `server_notifiers_list()`.
 - The OpenAPI spec follows Moonraker v0.11.0.
-- Corrected the coverage claim: the client covers 116 of the 152 documented REST operations, not all of them.
+- Fixed requests that Moonraker refused or misread:
+  - `power_device_set()` failed on every call.
+  - `wled_on()`, `wled_off()`, `wled_toggle()` and `wled_status()` never reached the strip. `wled_on()` with a preset or brightness uses `/machine/wled/strip`.
+  - `wled_status()` and `sensors_info()` without a name return all strips or sensors, as documented. They used to fail.
+  - `access_login()` without `source` and `server_logs_rollover()` without `application` failed on every call.
+  - `server_database_backup()` without `filename` wrote to a file literally named `sqldb-backup-{timespec}.db`, overwriting the previous backup.
+- `files_download()` and `files_delete()` quote the file name. `#` and `?` used to cut it short, so a delete could hit a different file.
+- `files_klippy_log()` and `files_moonraker_log()` return the log as `bytes`. They used to fail on every log.
+- An answer that isn't JSON, a redirect or an invalid URL raises a `MoonrakerError`. `files_download()` used to return the body of a redirect as the file.
+- `GcodeMetadata` has `gcode_end_byte` (Moonraker's docs misspell it as `gcode_int_byte`, which stays and is always `None`) and `parsing_errors`, which Moonraker sends since v0.11.0-11.
+- Corrected the coverage claim: the client covers 117 of the 152 documented REST operations, not all of them.
 - Python 3.9 is the oldest supported version. 3.8 is dropped.
 - The `dev` and `codegen` extras are gone. Development uses `uv sync`; see [Contributing](contributing.md).
 

@@ -9,9 +9,15 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, BinaryIO
+from urllib.parse import quote
 
 if TYPE_CHECKING:
     from moonraker_client.client import ProgressCallback
+
+
+def _file_path(root: str, filename: str) -> str:
+    """URL path of a file, with characters such as ``#``, ``?`` and ``%`` quoted."""
+    return f"/server/files/{quote(root)}/{quote(filename)}"
 
 
 class _ProgressReader:
@@ -230,7 +236,7 @@ class FilesMixin:
             standard response unwrapping path.
         """
         return self._stream_download(  # type: ignore[attr-defined]
-            f"/server/files/{root}/{filename}", progress=progress
+            _file_path(root, filename), progress=progress
         )
 
     def files_delete(self, root: str, filename: str) -> dict[str, Any]:
@@ -242,7 +248,7 @@ class FilesMixin:
 
         JSON-RPC method: server.files.delete_file
         """
-        return self._request("DELETE", f"/server/files/{root}/{filename}")  # type: ignore[attr-defined]
+        return self._request("DELETE", _file_path(root, filename))  # type: ignore[attr-defined]
 
     def files_upload(
         self,
@@ -299,13 +305,13 @@ class FilesMixin:
         files = {"file": (name, body, "application/octet-stream")}
         return self._request("POST", "/server/files/upload", data=data, files=files)  # type: ignore[attr-defined]
 
-    def files_klippy_log(self) -> Any:
-        """Download klippy.log."""
-        return self._request("GET", "/server/files/klippy.log")  # type: ignore[attr-defined]
+    def files_klippy_log(self) -> bytes:
+        """Download klippy.log and return the raw bytes."""
+        return self._stream_download("/server/files/klippy.log")  # type: ignore[attr-defined]
 
-    def files_moonraker_log(self) -> Any:
-        """Download moonraker.log."""
-        return self._request("GET", "/server/files/moonraker.log")  # type: ignore[attr-defined]
+    def files_moonraker_log(self) -> bytes:
+        """Download moonraker.log and return the raw bytes."""
+        return self._stream_download("/server/files/moonraker.log")  # type: ignore[attr-defined]
 
 
 class AsyncFilesMixin:
@@ -459,7 +465,7 @@ class AsyncFilesMixin:
             progress: Optional ``(bytes, total)`` callback, see sync variant.
         """
         return await self._stream_download(  # type: ignore[attr-defined]
-            f"/server/files/{root}/{filename}", progress=progress
+            _file_path(root, filename), progress=progress
         )
 
     async def files_delete(self, root: str, filename: str) -> dict[str, Any]:
@@ -471,7 +477,7 @@ class AsyncFilesMixin:
 
         JSON-RPC method: server.files.delete_file
         """
-        return await self._request("DELETE", f"/server/files/{root}/{filename}")  # type: ignore[attr-defined]
+        return await self._request("DELETE", _file_path(root, filename))  # type: ignore[attr-defined]
 
     async def files_upload(
         self,
@@ -524,10 +530,10 @@ class AsyncFilesMixin:
         files = {"file": (name, body, "application/octet-stream")}
         return await self._request("POST", "/server/files/upload", data=data, files=files)  # type: ignore[attr-defined]
 
-    async def files_klippy_log(self) -> Any:
-        """Download klippy.log."""
-        return await self._request("GET", "/server/files/klippy.log")  # type: ignore[attr-defined]
+    async def files_klippy_log(self) -> bytes:
+        """Download klippy.log and return the raw bytes."""
+        return await self._stream_download("/server/files/klippy.log")  # type: ignore[attr-defined]
 
-    async def files_moonraker_log(self) -> Any:
-        """Download moonraker.log."""
-        return await self._request("GET", "/server/files/moonraker.log")  # type: ignore[attr-defined]
+    async def files_moonraker_log(self) -> bytes:
+        """Download moonraker.log and return the raw bytes."""
+        return await self._stream_download("/server/files/moonraker.log")  # type: ignore[attr-defined]

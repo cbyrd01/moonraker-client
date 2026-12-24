@@ -11,15 +11,13 @@ from typing import Any
 class AuthMixin:
     """Synchronous auth API methods."""
 
-    def access_login(
-        self, username: str, password: str, source: str = "Set by configuration"
-    ) -> Any:
+    def access_login(self, username: str, password: str, source: str | None = None) -> Any:
         """Login User
 
         Args:
             username: The user login name.
             password: The user password.
-            source: A valid [authentication source](#auth-source-desc). (optional)
+            source: "moonraker" or "ldap". The server's ``default_source`` when left out.
 
         JSON-RPC method: access.login
         """
@@ -116,15 +114,13 @@ class AuthMixin:
 class AsyncAuthMixin:
     """Asynchronous auth API methods."""
 
-    async def access_login(
-        self, username: str, password: str, source: str = "Set by configuration"
-    ) -> Any:
+    async def access_login(self, username: str, password: str, source: str | None = None) -> Any:
         """Login User
 
         Args:
             username: The user login name.
             password: The user password.
-            source: A valid [authentication source](#auth-source-desc). (optional)
+            source: "moonraker" or "ldap". The server's ``default_source`` when left out.
 
         JSON-RPC method: access.login
         """

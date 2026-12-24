@@ -30,6 +30,13 @@ auth_client = MoonrakerClient("http://printer:7125", token=jwt)
 new_result = client.access_refreshjwt(refresh)
 ```
 
+### Changes in Moonraker v0.11.0
+
+A wrong `X-Api-Key` gets a 401 (`MoonrakerAuthError`), also from an address in
+`trusted_clients`. Older versions fell back to trusted access and ignored the key. v0.11.0 itself
+also refuses any key while API keys are disabled in `moonraker.conf`; v0.11.0-11 dropped that
+part. Leave `api_key` out when the printer doesn't need one.
+
 ### 3. Oneshot Token
 
 Single-use tokens for requests that can't carry headers (WebSocket, file downloads):

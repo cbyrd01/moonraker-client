@@ -33,12 +33,24 @@ client.machine_services_start(service="klipper")
 # List devices
 devices = client.power_devices_list()
 
-# Turn on/off
+# Turn on/off, several devices at once
 client.power_on(printer=None)
 client.power_off(printer=None)
 
+# One device: "on", "off" or "toggle"
+client.power_device_set("printer", "off")
+
 # Get status
-status = client.power_device_status("printer")
+status = client.power_device_status("printer")  # {"printer": "off"}
+```
+
+## WLED
+
+```python
+client.wled_status()                     # every strip
+client.wled_on("lights")
+client.wled_on("lights", brightness=128)
+client.wled_off("lights")
 ```
 
 ## Spoolman

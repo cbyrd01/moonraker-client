@@ -107,6 +107,16 @@ class TestGcodeMetadata:
         assert meta.estimated_time == 3600.0
         assert meta.layer_height == 0.2
 
+    def test_parsing_errors(self) -> None:
+        """Added to Moonraker after v0.11.0."""
+        errors = [{"field": "layer_height", "message": "could not convert string to float"}]
+        meta = GcodeMetadata.from_dict({"filename": "a.gcode", "parsing_errors": errors})
+        assert meta.parsing_errors == errors
+
+    def test_gcode_end_byte(self) -> None:
+        meta = GcodeMetadata.from_dict({"gcode_start_byte": 10, "gcode_end_byte": 900})
+        assert meta.gcode_end_byte == 900
+
 
 class TestSensorMeasurements:
     def test_from_dict(self) -> None:

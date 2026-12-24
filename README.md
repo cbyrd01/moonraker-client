@@ -4,7 +4,7 @@ A typed, ergonomic Python client library for the [Moonraker API](https://moonrak
 
 ## Features
 
-- **API coverage** - 116 of the 152 REST operations in the Moonraker v0.11.0 docs
+- **API coverage** - 117 of the 152 REST operations in the Moonraker v0.11.0 docs
 - **Sync + Async** - Both `MoonrakerClient` and `AsyncMoonrakerClient` with identical APIs
 - **WebSocket support** - JSON-RPC 2.0 over WebSocket with real-time notification subscriptions
 - **Helper functions** - High-level convenience functions for common printer operations
@@ -115,7 +115,7 @@ with MoonrakerClient("http://printer.local:7125") as client:
 | Spoolman | 4 | `server_spoolman_status()`, `server_spoolman_set_spool_id()`, `server_spoolman_proxy()` |
 | Notifiers | 1 | `server_notifiers_list()` |
 
-Not covered: writing to the database, user and API key management, webcam changes, MQTT, WLED strip control by `/machine/wled/strip`, file analysis, TD-1, agents and the OctoPrint emulation endpoints. `tests/unit/test_spec_coverage.py` has the full list.
+Not covered: writing to the database, user and API key management, webcam changes, MQTT, WLED intensity and speed, file analysis, TD-1, agents and the OctoPrint emulation endpoints. `tests/unit/test_spec_coverage.py` has the full list.
 
 ## Authentication
 

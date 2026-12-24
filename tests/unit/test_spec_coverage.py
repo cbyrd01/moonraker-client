@@ -18,11 +18,10 @@ from moonraker_client import AsyncMoonrakerClient, MoonrakerClient
 SPEC = Path(__file__).parents[2] / "openapi" / "openapi.yaml"
 HTTP_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE"}
 
-# Covered without a `_request("METHOD", "path")` call.
+# Covered without a request that `requested_operations` can find.
 COVERED_ELSEWHERE = {
     ("GET", "/printer/objects/query"),  # printer_objects_query() sends the POST form
     ("POST", "/printer/objects/subscribe"),  # subscribe_objects(), over the WebSocket
-    ("GET", "/server/files/{root}/{filename}"),  # files_download(), streamed
 }
 
 NOT_COVERED = {
@@ -46,7 +45,6 @@ NOT_COVERED = {
     ("GET", "/machine/td1/data"),
     ("POST", "/machine/td1/reboot"),
     ("GET", "/machine/wled/strip"),
-    ("POST", "/machine/wled/strip"),
     ("GET", "/server/analysis/status"),
     ("POST", "/server/analysis/dump_config"),
     ("POST", "/server/analysis/estimate"),
@@ -76,20 +74,27 @@ def spec_operations() -> set[tuple[str, str]]:
 
 
 def requested_operations(client: type) -> set[tuple[str, str]]:
-    """Operations that the mixins of ``client`` pass to ``_request``."""
+    """Operations that the mixins of ``client`` request."""
     found = set()
     for cls in client.__mro__:
         if not cls.__module__.startswith("moonraker_client.api."):
             continue
         for node in ast.walk(ast.parse(inspect.getsource(cls))):
-            if (
-                isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Attribute)
-                and node.func.attr == "_request"
-            ):
-                method, path = (ast.unparse(arg).lstrip("f").strip("'") for arg in node.args[:2])
-                found.add((method, path))
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
+                continue
+            if node.func.attr == "_request":
+                method, path = node.args[:2]
+                found.add((path_of(method), path_of(path)))
+            elif node.func.attr == "_stream_download":
+                found.add(("GET", path_of(node.args[0])))
     return found
+
+
+def path_of(argument: ast.expr) -> str:
+    text = ast.unparse(argument)
+    if text == "_file_path(root, filename)":
+        return "/server/files/{root}/{filename}"
+    return text.lstrip("f").strip("'")
 
 
 @pytest.mark.parametrize("client", [MoonrakerClient, AsyncMoonrakerClient])

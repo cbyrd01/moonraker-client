@@ -128,6 +128,7 @@ class GcodeMetadata:
     slicer: str | None = None
     slicer_version: str | None = None
     gcode_start_byte: int | None = None
+    # Misspelled in Moonraker's docs and never sent. Use gcode_end_byte.
     gcode_int_byte: int | None = None
     object_height: float | None = None
     estimated_time: float | None = None
@@ -156,6 +157,8 @@ class GcodeMetadata:
     job_id: str | None = None
     print_start_time: float | None = None
     filename: str | None = None
+    gcode_end_byte: int | None = None
+    parsing_errors: list[dict[str, Any]] | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> GcodeMetadata:
@@ -196,6 +199,8 @@ class GcodeMetadata:
             job_id=data.get("job_id"),
             print_start_time=data.get("print_start_time"),
             filename=data.get("filename"),
+            gcode_end_byte=data.get("gcode_end_byte"),
+            parsing_errors=data.get("parsing_errors"),
         )
 
 
