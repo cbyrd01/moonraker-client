@@ -55,46 +55,24 @@ mise lock
 
 Python 3.9 resolves to the last release of each dependency that supports it. Newer Pythons get the current one.
 
-## Code Generator
+## The OpenAPI spec
 
-The API endpoint methods and data models are generated from the Moonraker API docs via a two-stage pipeline:
+`openapi/openapi.yaml` is generated from Moonraker's own API docs, in the `third_party/moonraker` submodule. The submodule is pinned to a Moonraker release tag, currently `v0.11.0`.
 
-```
-third_party/moonraker/docs/external_api/*.md   (submodule → Arksine/moonraker)
-        │
-        ▼
-openapi/scripts/generate_openapi.py
-        │
-        ▼
-openapi/openapi.yaml                           (committed)
-        │
-        ▼
-tools/generate.py
-        │
-        ▼
-src/moonraker_client/api/*.py
-src/moonraker_client/models/generated.py       (committed, hand-tuned)
-```
+The Python client in `src/moonraker_client/api/` was first generated from the spec and has been maintained by hand since. `tests/unit/test_spec_coverage.py` compares the two.
 
-### Setup
+To move to another Moonraker release:
 
 ```bash
-uv sync
-git submodule update --init --recursive
+git submodule update --init
+git -C third_party/moonraker fetch --tags
+git -C third_party/moonraker checkout v0.11.0
+tools/update_openapi.sh
+git diff openapi/openapi.yaml
+uv run pytest tests/unit/test_spec_coverage.py
 ```
 
-### Regenerating
-
-```bash
-# Pull the latest markdown docs from upstream moonraker
-git -C third_party/moonraker pull origin master
-
-# Run both stages
-./tools/regenerate_openapi.sh
-
-# Review diffs before committing
-git diff openapi/openapi.yaml src/moonraker_client/
-```
+The test fails for each new operation until it has a method or an entry in `NOT_COVERED`. It does not compare parameters, so read the spec diff for those. CI fails when the committed spec does not match the submodule.
 
 ### Viewing the API docs
 
@@ -106,18 +84,6 @@ python -m http.server --directory openapi 8080
 ```
 
 No build step — Redoc loads from CDN.
-
-### Hand-tunes
-
-Some files under `src/moonraker_client/api/` are hand-tuned after generation (e.g. `files.py` contains a `_ProgressReader` helper for upload progress). If the regenerator overwrites them, reapply the hand-tune manually and include it in the commit.
-
-### Commit convention
-
-Bundle the submodule bump, `openapi/openapi.yaml` changes, and regenerated Python code in a single commit so the tree stays consistent.
-
-### TODO
-
-When the openapi work lands in `Arksine/moonraker` canonical, add a CI job that runs `tools/regenerate_openapi.sh` weekly and fails if `git diff` is non-empty — surfaces spec drift automatically.
 
 ## Project Structure
 

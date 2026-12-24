@@ -2,6 +2,8 @@
 
 ## 0.3.0 (unreleased)
 
+- New methods for Spoolman (`server_spoolman_status()`, `server_spoolman_get_spool_id()`, `server_spoolman_set_spool_id()`, `server_spoolman_proxy()`) and `server_notifiers_list()`.
+- The OpenAPI spec follows Moonraker v0.11.0.
 - Python 3.9 is the oldest supported version. 3.8 is dropped.
 - The `dev` and `codegen` extras are gone. Development uses `uv sync`; see [Contributing](contributing.md).
 

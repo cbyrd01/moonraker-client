@@ -12,24 +12,16 @@ openapi/scripts/generate_openapi.py
         │
         ▼
 openapi/openapi.yaml                           (committed artifact)
-        │
-        ▼
-tools/generate.py
-        │
-        ▼
-src/moonraker_client/api/*.py
-src/moonraker_client/models/generated.py
 ```
 
 ## Regenerating
 
 ```bash
-uv sync
-git submodule update --init --recursive
-./tools/regenerate_openapi.sh
+git submodule update --init
+tools/update_openapi.sh
 ```
 
-See `docs/contributing.md` for the full workflow, including how to reapply hand-tunes (e.g. `files.py` `_ProgressReader`) if the regenerator overwrites them.
+The Python client is maintained by hand. See `docs/contributing.md` for how a spec change reaches it.
 
 ## Contents
 

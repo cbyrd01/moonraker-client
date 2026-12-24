@@ -1,6 +1,6 @@
 """API endpoints for Auth operations.
 
-Auto-generated from OpenAPI spec. Hand-tune as needed.
+Generated once from openapi/openapi.yaml, maintained by hand since.
 """
 
 from __future__ import annotations

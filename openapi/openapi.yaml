@@ -8224,8 +8224,8 @@ paths:
                         type: array
                         items:
                           type: string
-                        description: A list "roots" registered with Moonraker's file
-                          manager.
+                        description: A list of "roots" registered with Moonraker's
+                          file manager.
                       warnings:
                         type: array
                         items:
@@ -8879,6 +8879,7 @@ paths:
                       rollback_version: v0.7.1-360
                       current_hash: ecfad5cff15fff1d82cb9bdc64d6b548ed53dfaf
                       remote_hash: ecfad5cff15fff1d82cb9bdc64d6b548ed53dfaf
+                      repo_detected: true
                       is_dirty: false
                       detached: true
                       commits_behind: []
@@ -8937,6 +8938,7 @@ paths:
                       rollback_version: v0.9.1-340
                       current_hash: 4c8d24ae03eadf3fc5a28efb1209ce810251d02d
                       remote_hash: e3cbe7ea3663a8cd10207a9aecc4e5458aeb1f1f
+                      repo_detected: true
                       is_dirty: false
                       detached: false
                       commits_behind:
