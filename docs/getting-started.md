@@ -31,6 +31,8 @@ These calls need v0.10.0. Older versions answer with 404, which raises `Moonrake
 - `server_analysis_*()`
 - `machine_td1_*()`
 
+Moonraker after v0.11.0 checks the host name in the URL when it trusts a client by its address. It accepts the IP address, `localhost`, the name of the machine with or without `.local`, and names in `cors_domains` or `trusted_clients`. With another name, such as one from the router's DNS, a request without an API key fails with "Unauthorized Host domain" (401).
+
 ## First Connection
 
 ### Synchronous Client

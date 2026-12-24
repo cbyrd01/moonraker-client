@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+from http.client import responses
 from typing import Any
 
 import httpx
@@ -12,6 +14,41 @@ from moonraker_client.exceptions import (
     MoonrakerConnectionError,
     MoonrakerTimeoutError,
 )
+
+# The line of a traceback that names one of Moonraker's own exceptions.
+_MOONRAKER_ERROR = re.compile(r"^moonraker\.[\w.]+Error: ", re.MULTILINE)
+# What Python puts between the exceptions of a chain.
+_NEXT_EXCEPTION = re.compile(r"^(The above exception was|During handling of the above)", re.M)
+
+
+def _error_details(response: httpx.Response) -> tuple[str, int | None]:
+    """Get the message and Moonraker's code from an error response."""
+    try:
+        error = response.json()["error"]
+        message, code, trace = (error.get(key) for key in ("message", "code", "traceback"))
+    except Exception:
+        return response.text, None
+    phrase = responses.get(response.status_code, "Unknown")
+    if not isinstance(message, str):
+        message = phrase
+    # Tornado says "Unknown" if the reason doesn't fit in the status line.
+    if message in (phrase, "Unknown"):
+        message = _reason_from_traceback(trace) or message
+    return message, code
+
+
+def _reason_from_traceback(trace: Any) -> str | None:
+    """Get the text of the last Moonraker exception in a traceback.
+
+    Moonraker after v0.11.0 sends the reason of an error only there. The message is the
+    standard phrase of the status, such as "Bad Request".
+    """
+    if not isinstance(trace, str):
+        return None
+    reason = _NEXT_EXCEPTION.split(_MOONRAKER_ERROR.split(trace)[-1])[0].strip()
+    if not _MOONRAKER_ERROR.search(trace) or "Traceback (most recent call last)" in reason:
+        return None
+    return reason or None
 
 
 def unwrap_response(response: httpx.Response) -> Any:
@@ -30,35 +67,12 @@ def unwrap_response(response: httpx.Response) -> Any:
         MoonrakerAuthError: On 401 or 403 responses.
         MoonrakerAPIError: On other error responses, redirects and answers that are not JSON.
     """
-    if response.status_code in (401, 403):
-        try:
-            body = response.json()
-            error = body.get("error", {})
-            msg = error.get("message", response.text)
-            code = error.get("code")
-        except Exception:
-            msg = response.text
-            code = None
-        raise MoonrakerAuthError(
-            message=msg,
-            status_code=response.status_code,
-            error_code=code,
-        )
-
     if response.status_code >= 400:
-        try:
-            body = response.json()
-            error = body.get("error", {})
-            msg = error.get("message", response.text)
-            code = error.get("code")
-        except Exception:
-            msg = response.text
-            code = None
-        raise MoonrakerAPIError(
-            message=msg,
-            status_code=response.status_code,
-            error_code=code,
+        message, code = _error_details(response)
+        error_class = (
+            MoonrakerAuthError if response.status_code in (401, 403) else MoonrakerAPIError
         )
+        raise error_class(message, status_code=response.status_code, error_code=code)
 
     if response.status_code == 204:
         return None
