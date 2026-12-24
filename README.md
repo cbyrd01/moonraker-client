@@ -4,13 +4,12 @@ A typed, ergonomic Python client library for the [Moonraker API](https://moonrak
 
 ## Features
 
-- **Complete API coverage** - All 133+ Moonraker REST endpoints across 12 API categories
+- **API coverage** - 116 of the 152 REST operations in the Moonraker v0.11.0 docs
 - **Sync + Async** - Both `MoonrakerClient` and `AsyncMoonrakerClient` with identical APIs
 - **WebSocket support** - JSON-RPC 2.0 over WebSocket with real-time notification subscriptions
 - **Helper functions** - High-level convenience functions for common printer operations
 - **Type-safe** - Full type annotations, dataclass models, PEP 561 compatible (`py.typed`)
 - **Minimal dependencies** - Only `httpx` and `websockets`
-- **Well tested** - 155 tests (unit + functional against a live Moonraker server)
 
 ## Installation
 
@@ -104,15 +103,19 @@ with MoonrakerClient("http://printer.local:7125") as client:
 | Printer | 13 | `printer_info()`, `gcode_script()`, `print_start()`, `emergency_stop()` |
 | Server | 9 | `server_info()`, `server_config()`, `server_temperaturestore()` |
 | Files | 16 | `files_list()`, `files_upload()`, `files_metadata()`, `files_move()` |
-| History | 5 | `server_history_list()`, `server_history_totals()` |
+| History | 4 | `server_history_list()`, `server_history_totals()` |
 | Job Queue | 6 | `server_jobqueue_status()`, `server_jobqueue_job()` |
 | Machine | 13 | `machine_systeminfo()`, `machine_procstats()`, `machine_services_restart()` |
 | Auth | 9 | `access_login()`, `access_refreshjwt()`, `access_oneshottoken()` |
-| Database | 8+ | `server_database_list()`, `server_database_item()` |
+| Database | 8 | `server_database_list()`, `server_database_item()` |
 | Updates | 10 | `machine_update_status()`, `machine_update_refresh()` |
-| Devices | 15 | `power_on()`, `power_off()`, `wled_on()`, `sensors_list()` |
-| Webcams | 4 | `server_webcams_list()`, `server_webcams_item()` |
+| Devices | 13 | `power_on()`, `power_off()`, `wled_on()`, `sensors_list()` |
+| Webcams | 3 | `server_webcams_list()`, `server_webcams_item()` |
 | Announcements | 5 | `server_announcements_list()`, `server_announcements_dismiss()` |
+| Spoolman | 4 | `server_spoolman_status()`, `server_spoolman_set_spool_id()`, `server_spoolman_proxy()` |
+| Notifiers | 1 | `server_notifiers_list()` |
+
+Not covered: writing to the database, user and API key management, webcam changes, MQTT, WLED strip control by `/machine/wled/strip`, file analysis, TD-1, agents and the OctoPrint emulation endpoints. `tests/unit/test_spec_coverage.py` has the full list.
 
 ## Authentication
 
@@ -157,7 +160,7 @@ uv run ruff format src tests
 uv run mypy
 ```
 
-To regenerate the OpenAPI spec and Python client code from upstream Moonraker, see [docs/contributing.md](docs/contributing.md#code-generator).
+To update the OpenAPI spec from upstream Moonraker, see [docs/contributing.md](docs/contributing.md#the-openapi-spec).
 
 ## License
 

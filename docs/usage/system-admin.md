@@ -41,6 +41,17 @@ client.power_off(printer=None)
 status = client.power_device_status("printer")
 ```
 
+## Spoolman
+
+```python
+client.server_spoolman_set_spool_id(5)
+client.server_spoolman_get_spool_id()       # {"spool_id": 5}
+client.server_spoolman_set_spool_id(None)   # stop tracking
+
+# Anything in Spoolman's own API, through Moonraker
+client.server_spoolman_proxy("GET", "/v1/spool", use_v2_response=True)
+```
+
 ## Update Manager
 
 ```python
