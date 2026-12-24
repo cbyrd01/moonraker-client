@@ -14,9 +14,12 @@ import websockets
 import yaml
 from conftest import check_printer_health, BASE_URL
 from jsonschema.validators import Draft202012Validator
+from websocket_calls import call
 
 SPEC_PATH = Path(__file__).parent.parent / "openapi.yaml"
 WS_URL = BASE_URL.replace("http", "ws", 1) + "/websocket"
+IDENTITY = {"client_name": "openapi_test", "version": "1.0",
+            "type": "web", "url": "http://test.local"}
 
 
 @pytest.fixture(scope="module")
@@ -81,18 +84,7 @@ def test_health_check():
 async def test_websocket_identify(spec):
     """Connect and identify, validate response has connection_id."""
     async with websockets.connect(WS_URL) as ws:
-        await ws.send(json.dumps({
-            "jsonrpc": "2.0",
-            "method": "server.connection.identify",
-            "params": {
-                "client_name": "openapi_test",
-                "version": "1.0",
-                "type": "web",
-                "url": "http://test.local"
-            },
-            "id": 1
-        }))
-        resp = json.loads(await asyncio.wait_for(ws.recv(), timeout=5))
+        resp = await call(ws, 1, "server.connection.identify", IDENTITY)
         assert "result" in resp
         assert "connection_id" in resp["result"]
         assert isinstance(resp["result"]["connection_id"], int)
@@ -105,23 +97,11 @@ async def test_subscribe_and_receive_status(spec):
     """Subscribe to objects and validate notify_status_update schema."""
     async with websockets.connect(WS_URL) as ws:
         # Identify
-        await ws.send(json.dumps({
-            "jsonrpc": "2.0",
-            "method": "server.connection.identify",
-            "params": {"client_name": "test", "version": "1.0",
-                       "type": "web", "url": "http://test.local"},
-            "id": 1
-        }))
-        await asyncio.wait_for(ws.recv(), timeout=5)
+        await call(ws, 1, "server.connection.identify", IDENTITY)
 
         # Subscribe
-        await ws.send(json.dumps({
-            "jsonrpc": "2.0",
-            "method": "printer.objects.subscribe",
-            "params": {"objects": {"extruder": None, "heater_bed": None}},
-            "id": 2
-        }))
-        resp = json.loads(await asyncio.wait_for(ws.recv(), timeout=5))
+        resp = await call(ws, 2, "printer.objects.subscribe",
+                          {"objects": {"extruder": None, "heater_bed": None}})
         assert "result" in resp
         assert "status" in resp["result"]
 
@@ -152,14 +132,7 @@ async def test_gcode_response_notification(spec):
     """Send gcode via HTTP, capture notify_gcode_response on WebSocket."""
     async with websockets.connect(WS_URL) as ws:
         # Identify
-        await ws.send(json.dumps({
-            "jsonrpc": "2.0",
-            "method": "server.connection.identify",
-            "params": {"client_name": "test", "version": "1.0",
-                       "type": "web", "url": "http://test.local"},
-            "id": 1
-        }))
-        await asyncio.wait_for(ws.recv(), timeout=5)
+        await call(ws, 1, "server.connection.identify", IDENTITY)
 
         # Trigger gcode response via HTTP
         async with httpx.AsyncClient(base_url=BASE_URL, timeout=10) as http:
@@ -188,14 +161,7 @@ async def test_filelist_changed_notification(spec):
     """Upload file via HTTP, capture notify_filelist_changed."""
     async with websockets.connect(WS_URL) as ws:
         # Identify
-        await ws.send(json.dumps({
-            "jsonrpc": "2.0",
-            "method": "server.connection.identify",
-            "params": {"client_name": "test", "version": "1.0",
-                       "type": "web", "url": "http://test.local"},
-            "id": 1
-        }))
-        await asyncio.wait_for(ws.recv(), timeout=5)
+        await call(ws, 1, "server.connection.identify", IDENTITY)
 
         # Upload file
         gcode_path = Path(__file__).parent / "assets" / "test_print.gcode"
@@ -231,14 +197,7 @@ async def test_proc_stat_notification(spec):
     """proc_stat_update fires continuously -- validate its schema."""
     async with websockets.connect(WS_URL) as ws:
         # Identify
-        await ws.send(json.dumps({
-            "jsonrpc": "2.0",
-            "method": "server.connection.identify",
-            "params": {"client_name": "test", "version": "1.0",
-                       "type": "web", "url": "http://test.local"},
-            "id": 1
-        }))
-        await asyncio.wait_for(ws.recv(), timeout=5)
+        await call(ws, 1, "server.connection.identify", IDENTITY)
 
         # Wait for proc_stat notification
         try:
