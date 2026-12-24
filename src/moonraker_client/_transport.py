@@ -260,6 +260,13 @@ class WebSocketTransport:
                 h for h in self._notification_handlers[method] if h is not handler
             ]
 
+    def copy_handlers(self, other: WebSocketTransport) -> None:
+        """Take over the notification handlers and error callbacks of another transport."""
+        self._notification_handlers = {
+            method: list(handlers) for method, handlers in other._notification_handlers.items()
+        }
+        self._handler_error_callbacks = list(other._handler_error_callbacks)
+
     def add_handler_error_callback(self, callback: Callable[[str, Exception], None]) -> None:
         """Register a callback invoked when a notification handler raises.
 
@@ -280,7 +287,8 @@ class WebSocketTransport:
         """Establish the WebSocket connection and start the message listener.
 
         Raises:
-            MoonrakerAuthError: If the server rejects the credentials (401 or 403).
+            MoonrakerAuthError: If the handshake is rejected with 401 or 403. Moonraker itself
+                accepts it, and refuses the calls made with wrong credentials.
             MoonrakerConnectionError: If the server refuses the handshake for another reason.
         """
         self._closing = False
