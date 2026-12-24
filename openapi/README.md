@@ -24,7 +24,7 @@ src/moonraker_client/models/generated.py
 ## Regenerating
 
 ```bash
-pip install -e ".[codegen]"
+uv sync
 git submodule update --init --recursive
 ./tools/regenerate_openapi.sh
 ```

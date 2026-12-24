@@ -18,7 +18,7 @@ A typed, ergonomic Python client library for the [Moonraker API](https://moonrak
 pip install moonraker-client
 ```
 
-**Requires Python 3.8+**
+**Requires Python 3.9+**
 
 ## Quick Start
 
@@ -143,16 +143,18 @@ See the [docs/](docs/) directory for complete documentation:
 ```bash
 git clone https://github.com/cbyrd01/moonraker-client.git
 cd moonraker-client
-python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
+mise install              # uv, gitleaks and zizmor, pinned in mise.toml
+uv sync                   # .venv with the locked dependencies
+scripts/install-hooks.sh  # secret scan before each commit
 
 # Tests
-pytest tests/unit/
-MOONRAKER_URL=http://printer:7125 pytest tests/functional/ --functional
+uv run pytest tests/unit/
+MOONRAKER_URL=http://printer:7125 uv run pytest tests/functional/ --functional
 
 # Quality
-ruff check src/ tests/
-mypy src/moonraker_client/
+uv run ruff check src tests
+uv run ruff format src tests
+uv run mypy
 ```
 
 To regenerate the OpenAPI spec and Python client code from upstream Moonraker, see [docs/contributing.md](docs/contributing.md#code-generator).

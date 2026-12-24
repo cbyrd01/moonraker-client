@@ -5,36 +5,55 @@
 ```bash
 git clone https://github.com/cbyrd01/moonraker-client.git
 cd moonraker-client
-python -m venv .venv
-source .venv/bin/activate
-pip install -e ".[dev]"
+mise install              # uv, gitleaks and zizmor, pinned in mise.toml
+uv sync                   # .venv with the locked dependencies
+scripts/install-hooks.sh  # secret scan before each commit
 ```
+
+Without mise, install uv yourself; `uv sync` is all the tests need.
 
 ## Running Tests
 
 ```bash
 # Unit tests (no server needed)
-pytest tests/unit/
+uv run pytest tests/unit/
 
 # Functional tests (requires a live Moonraker server)
-MOONRAKER_URL=http://your-printer:7125 pytest tests/functional/ --functional
+MOONRAKER_URL=http://your-printer:7125 uv run pytest tests/functional/ --functional
 
 # All tests
-MOONRAKER_URL=http://your-printer:7125 pytest tests/ --functional
+MOONRAKER_URL=http://your-printer:7125 uv run pytest tests/ --functional
+
+# Debian 11 with its own Python 3.9 and pip (needs Docker)
+scripts/test-debian11.sh
 ```
 
 ## Code Quality
 
 ```bash
 # Lint
-ruff check src/ tests/
+uv run ruff check src tests
 
 # Format
-ruff format src/ tests/
+uv run ruff format src tests
 
 # Type check
-mypy src/moonraker_client/
+uv run mypy
 ```
+
+mypy no longer supports 3.9 as a target, so it checks against 3.10. The unit tests and ruff's `target-version` cover 3.9.
+
+## Dependencies
+
+`uv.lock` is committed. uv and Dependabot skip releases less than three days old. To update by hand:
+
+```bash
+uv lock --upgrade
+mise upgrade --bump
+mise lock
+```
+
+Python 3.9 resolves to the last release of each dependency that supports it. Newer Pythons get the current one.
 
 ## Code Generator
 
@@ -60,7 +79,7 @@ src/moonraker_client/models/generated.py       (committed, hand-tuned)
 ### Setup
 
 ```bash
-pip install -e ".[codegen]"
+uv sync
 git submodule update --init --recursive
 ```
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0 (unreleased)
+
+- Python 3.9 is the oldest supported version. 3.8 is dropped.
+- The `dev` and `codegen` extras are gone. Development uses `uv sync`; see [Contributing](contributing.md).
+
 ## 0.2.1 (unreleased)
 
 - The WebSocket client reconnects after a clean close, such as a Moonraker restart. It used to block the event loop at full CPU.

@@ -7,13 +7,10 @@ into a single flat namespace.
 from __future__ import annotations
 
 import re
+from collections.abc import Awaitable, Callable
 
-# `typing` variants are used (not `collections.abc`) because the two type
-# aliases below evaluate at module import. `collections.abc.Awaitable`
-# / `Callable` only became subscriptable on Python 3.9+ (PEP 585), so on
-# 3.8 the runtime expressions would raise ``TypeError: 'ABCMeta' object
-# is not subscriptable``. The `typing` variants work across 3.8+.
-from typing import Any, Awaitable, Callable, Optional
+# The type aliases below are evaluated at import, so 3.9 needs `Optional` rather than `| None`.
+from typing import Any, Optional
 
 import httpx
 
