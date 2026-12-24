@@ -1,6 +1,7 @@
 """Shared fixtures for OpenAPI conformance tests."""
 
 import json
+import os
 import time
 from pathlib import Path
 
@@ -10,7 +11,12 @@ import yaml
 from jsonschema import ValidationError, validate
 from jsonschema.validators import Draft202012Validator
 
-BASE_URL = "http://192.168.1.212:7125"
+# These tests print, delete files, send an emergency stop and restart Klipper. The variable
+# isn't MOONRAKER_URL, which may be set for everyday use.
+BASE_URL = os.environ.get("MOONRAKER_TEST_URL", "").rstrip("/")
+if not BASE_URL:
+    # Without a printer, only the checks of the spec file itself run.
+    collect_ignore_glob = ["test_0[2-9]*.py", "test_1*.py"]
 SPEC_PATH = Path(__file__).parent.parent / "openapi.yaml"
 ASSETS_DIR = Path(__file__).parent / "assets"
 

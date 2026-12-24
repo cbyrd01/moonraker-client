@@ -43,9 +43,9 @@ client.gcode_script("G28\nG1 X100 Y100 F3000")
 
 # Temperature commands via helpers
 from moonraker_client.helpers import set_hotend_temp, set_bed_temp
-set_hotend_temp(client, 210.0)       # M104 S210 T0
-set_hotend_temp(client, 200.0, tool=1)  # M104 S200 T1
-set_bed_temp(client, 60.0)           # M140 S60
+set_hotend_temp(client, 210.0)       # SET_HEATER_TEMPERATURE HEATER=extruder TARGET=210.0
+set_hotend_temp(client, 200.0, tool=1)  # HEATER=extruder1
+set_bed_temp(client, 60.0)           # HEATER=heater_bed
 ```
 
 ## Printer Objects
