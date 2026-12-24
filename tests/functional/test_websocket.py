@@ -18,7 +18,7 @@ pytestmark = pytest.mark.functional
 
 @pytest.fixture
 async def async_client() -> AsyncMoonrakerClient:
-    client = AsyncMoonrakerClient(MOONRAKER_URL)
+    client = AsyncMoonrakerClient(MOONRAKER_URL, api_key=os.environ.get("MOONRAKER_API_KEY"))
     yield client
     await client.close()
 

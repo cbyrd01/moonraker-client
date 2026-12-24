@@ -11,6 +11,7 @@
 
   What to change: wrap these calls in `try` / `except MoonrakerError` where a script should carry on. See [Error handling](advanced/error-handling.md#helpers).
 - `JsonRpcError` is a `MoonrakerError`. `except JsonRpcError` works as before. What to change: if a `try` has both, put `except JsonRpcError` before `except MoonrakerError`.
+- Moonraker v0.9.0 is the oldest supported version, v0.8.0 before. `check_server_version()` logs a warning and returns `False` below it. What to change: update Moonraker, or ignore the result; the client doesn't refuse older versions.
 
 **Other changes**
 
@@ -35,7 +36,7 @@
 - `restart_firmware()` sends the restart once. It used to send up to three after a timeout, interrupting the restart that was under way.
 - `wait_for_temps()` works for any heater, such as `extruder1` or `heater_generic chamber`. It used to wait for the timeout unless the heater was `extruder` or `heater_bed`.
 - `GcodeMetadata` has `gcode_end_byte` (Moonraker's docs misspell it as `gcode_int_byte`, which stays and is always `None`) and `parsing_errors`, which Moonraker sends since v0.11.0-11.
-- The docs list the calls that need a newer Moonraker than v0.8.0.
+- The docs list the calls that need Moonraker v0.10.0.
 - The conformance tests in `openapi/tests` run only against the printer in `MOONRAKER_TEST_URL`. They stop and restart the printer, and had a fixed address.
 - Corrected the coverage claim: the client covers 117 of the 152 documented REST operations, not all of them.
 - Python 3.9 is the oldest supported version. 3.8 is dropped.

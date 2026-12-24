@@ -31,7 +31,7 @@ _logger = logging.getLogger(__name__)
 #: Oldest Moonraker version that has most of the API this client covers. Some calls
 #: need a newer one, see "Moonraker versions" in docs/getting-started.md. ``check_server_version``
 #: emits a warning on mismatch so users can spot regressions quickly.
-MIN_SUPPORTED_MOONRAKER_VERSION = "0.8.0"
+MIN_SUPPORTED_MOONRAKER_VERSION = "0.9.0"
 
 
 def _parse_version(value: str) -> tuple[int, ...]:
