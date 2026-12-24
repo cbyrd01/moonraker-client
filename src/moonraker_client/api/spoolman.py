@@ -30,7 +30,9 @@ class SpoolmanMixin:
 
         JSON-RPC method: server.spoolman.post_spool_id
         """
-        return self._request("POST", "/server/spoolman/spool_id", json={"spool_id": spool_id})
+        # Moonraker clears the spool when the argument is absent, and rejects a null.
+        body = {} if spool_id is None else {"spool_id": spool_id}
+        return self._request("POST", "/server/spoolman/spool_id", json=body)
 
     def server_spoolman_proxy(
         self,
@@ -91,9 +93,9 @@ class AsyncSpoolmanMixin:
 
         JSON-RPC method: server.spoolman.post_spool_id
         """
-        return await self._request(
-            "POST", "/server/spoolman/spool_id", json={"spool_id": spool_id}
-        )
+        # Moonraker clears the spool when the argument is absent, and rejects a null.
+        body = {} if spool_id is None else {"spool_id": spool_id}
+        return await self._request("POST", "/server/spoolman/spool_id", json=body)
 
     async def server_spoolman_proxy(
         self,
