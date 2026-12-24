@@ -6,7 +6,8 @@ import asyncio
 import contextlib
 import logging
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Optional
+from urllib.parse import urlsplit
 
 import httpx
 import websockets
@@ -24,9 +25,18 @@ from moonraker_client._jsonrpc import (
     parse_jsonrpc_message,
 )
 from moonraker_client.auth import build_auth
-from moonraker_client.exceptions import MoonrakerAuthError, MoonrakerConnectionError
+from moonraker_client.exceptions import (
+    MoonrakerAuthError,
+    MoonrakerConnectionError,
+    WebSocketConnectionError,
+    WebSocketTimeoutError,
+)
 
 logger = logging.getLogger(__name__)
+
+# Method and params of each notification. None ends the queue. Evaluated at import, so 3.9
+# needs `Optional`.
+_Notifications = asyncio.Queue[Optional[tuple[str, list[Any]]]]
 
 
 def _is_permanent_ws_error(exc: BaseException) -> bool:
@@ -183,6 +193,16 @@ class AsyncHttpTransport:
             self._client = None
 
 
+class _WebSocketConnect(websocket_connect):
+    """Refuses redirects to another host, which would be sent the API key."""
+
+    def process_redirect(self, exc: Exception) -> Exception | str:
+        result = super().process_redirect(exc)
+        if isinstance(result, str) and urlsplit(result).hostname != urlsplit(self.uri).hostname:
+            return exc
+        return result
+
+
 class WebSocketTransport:
     """Manages a WebSocket connection to Moonraker for JSON-RPC communication.
 
@@ -224,6 +244,7 @@ class WebSocketTransport:
         self._pending: dict[int, asyncio.Future[Any]] = {}
         self._notification_handlers: dict[str, list[Callable[..., Any]]] = {}
         self._listener_task: asyncio.Task[None] | None = None
+        self._dispatcher_task: asyncio.Task[None] | None = None
         self._connected = asyncio.Event()
         self._closing = False
         # Optional callbacks invoked when a user-registered notification
@@ -289,7 +310,9 @@ class WebSocketTransport:
         Raises:
             MoonrakerAuthError: If the handshake is rejected with 401 or 403. Moonraker itself
                 accepts it, and refuses the calls made with wrong credentials.
-            MoonrakerConnectionError: If the server refuses the handshake for another reason.
+            MoonrakerConnectionError: If the server can't be reached or refuses the handshake
+                for another reason.
+            MoonrakerTimeoutError: If the connection isn't established in time.
         """
         self._closing = False
         self.connection_lost_reason = None
@@ -297,7 +320,16 @@ class WebSocketTransport:
             await self._open()
         except websockets.exceptions.InvalidHandshake as exc:
             raise _translate_handshake_error(exc) from exc
-        self._listener_task = asyncio.create_task(self._listen())
+        except (TimeoutError, asyncio.TimeoutError) as exc:
+            raise WebSocketTimeoutError(f"Connecting to {self.ws_url} timed out") from exc
+        except (OSError, ValueError, websockets.exceptions.WebSocketException) as exc:
+            raise WebSocketConnectionError(f"Failed to connect: {exc}") from exc
+        if self._closing:
+            await self._close_connection()
+            raise WebSocketConnectionError("Disconnected while connecting")
+        notifications: _Notifications = asyncio.Queue()
+        self._listener_task = asyncio.create_task(self._listen(notifications))
+        self._dispatcher_task = asyncio.create_task(self._dispatch(notifications))
 
     async def _open(self) -> None:
         """Open the socket. Errors from ``websockets`` reach the caller unchanged."""
@@ -312,9 +344,10 @@ class WebSocketTransport:
         # 13.x (the oldest supported) and the new API
         # on 14+. Importing directly from ``websockets.asyncio.client``
         # gives us the same ``additional_headers`` kwarg across both.
-        self._connection = await websocket_connect(
+        self._connection = await _WebSocketConnect(
             self.ws_url,
             additional_headers=extra_headers if extra_headers else None,
+            max_size=None,  # as over HTTP: file lists and history can pass the 1 MiB default
         )
         self._connected.set()
         logger.info("WebSocket connected to %s", self.ws_url)
@@ -323,21 +356,37 @@ class WebSocketTransport:
         """Close the WebSocket connection."""
         self._closing = True
         self._connected.clear()
-        if self._listener_task is not None:
-            self._listener_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._listener_task
-            self._listener_task = None
-        if self._connection is not None:
-            await self._connection.close()
-            self._connection = None
-        # Cancel any pending requests
-        for future in self._pending.values():
-            if not future.done():
-                future.cancel()
-        self._pending.clear()
+        tasks = (self._listener_task, self._dispatcher_task)
+        self._listener_task = self._dispatcher_task = None
+        for task in tasks:
+            # A notification handler that disconnects runs in the dispatcher, which then
+            # ends by itself.
+            if task is not None and task is not asyncio.current_task():
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
+        await self._close_connection()
+        self._fail_pending()
         self._id_gen.reset()
         logger.info("WebSocket disconnected")
+
+    async def _close_connection(self) -> None:
+        self._connected.clear()
+        connection, self._connection = self._connection, None
+        if connection is not None:
+            await connection.close()
+
+    def _fail_pending(self) -> None:
+        """End the calls that are waiting for an answer that can no longer arrive."""
+        for future in self._pending.values():
+            if not future.done():
+                future.set_exception(
+                    WebSocketConnectionError(
+                        "The WebSocket closed before the answer arrived. "
+                        "The server may still have run the request."
+                    )
+                )
+        self._pending.clear()
 
     async def send_jsonrpc(self, method: str, params: dict[str, Any] | None = None) -> Any:
         """Send a JSON-RPC request and wait for the response.
@@ -350,11 +399,13 @@ class WebSocketTransport:
             The result from the JSON-RPC response.
 
         Raises:
-            ConnectionError: If not connected.
+            WebSocketConnectionError: If not connected, or if the connection ends before the
+                answer arrives. The server may still have run the request then.
+            WebSocketTimeoutError: If no answer arrives in time.
             JsonRpcError: If the server returns an error.
         """
         if not self.is_connected or self._connection is None:
-            raise ConnectionError("WebSocket is not connected")
+            raise WebSocketConnectionError("WebSocket is not connected")
 
         request_id = self._id_gen.next()
         request = JsonRpcRequest(method=method, params=params, id=request_id)
@@ -367,14 +418,27 @@ class WebSocketTransport:
             await self._connection.send(request.to_json())
             return await asyncio.wait_for(future, timeout=self._request_timeout)
         except asyncio.TimeoutError as exc:
+            raise WebSocketTimeoutError(
+                f"JSON-RPC request {method} (id={request_id}) timed out"
+            ) from exc
+        except websockets.ConnectionClosed as exc:
+            raise WebSocketConnectionError(f"The WebSocket closed while sending {method}") from exc
+        finally:
             self._pending.pop(request_id, None)
-            raise TimeoutError(f"JSON-RPC request {method} (id={request_id}) timed out") from exc
-        except Exception:
-            self._pending.pop(request_id, None)
-            raise
+            if future.done() and not future.cancelled():
+                future.exception()  # mark as seen, in case send() failed first
 
-    async def _listen(self) -> None:
-        """Background task: read messages, and reconnect when the connection ends."""
+    async def _listen(self, notifications: _Notifications) -> None:
+        """Background task: read messages until the connection is given up."""
+        try:
+            await self._read_and_reconnect(notifications)
+        finally:
+            self._connected.clear()
+            self._fail_pending()
+            notifications.put_nowait(None)
+
+    async def _read_and_reconnect(self, notifications: _Notifications) -> None:
+        """Read messages, and reconnect when the connection ends."""
         reconnect_delay = min(1.0, self._max_reconnect_delay)
         while self._connection is not None:
             lost_reason: Exception | None = None
@@ -383,7 +447,7 @@ class WebSocketTransport:
                 # cleanly (1000 or 1001, which Moonraker sends when it shuts down).
                 async for raw_message in self._connection:
                     reconnect_delay = min(1.0, self._max_reconnect_delay)
-                    await self._handle_message(raw_message)
+                    self._handle_message(raw_message, notifications)
             except websockets.ConnectionClosed as exc:
                 lost_reason = exc
             except Exception as exc:
@@ -392,6 +456,7 @@ class WebSocketTransport:
                 return
 
             self._connected.clear()
+            self._fail_pending()
             if self._closing:
                 return
             if not self._reconnect:
@@ -413,12 +478,15 @@ class WebSocketTransport:
                         return
                     logger.warning("Reconnection failed (%s); retrying...", exc)
 
-    async def _handle_message(self, raw_message: str | bytes) -> None:
-        """Resolve the pending request, or run the notification handlers, for one message."""
+    def _handle_message(self, raw_message: str | bytes, notifications: _Notifications) -> None:
+        """Resolve the pending request, or queue the notification, for one message."""
         try:
             message = parse_jsonrpc_message(raw_message)
         except Exception:
             logger.warning("Failed to parse WebSocket message: %r", raw_message[:200])
+            return
+        if not isinstance(message, dict):
+            logger.warning("Ignored a WebSocket message: %r", raw_message[:200])
             return
 
         if is_response(message):
@@ -429,8 +497,19 @@ class WebSocketTransport:
                 except Exception as exc:
                     future.set_exception(exc)
         elif is_notification(message):
-            method, params = extract_notification(message)
-            for handler in self._notification_handlers.get(method, []):
+            notifications.put_nowait(extract_notification(message))
+
+    async def _dispatch(self, notifications: _Notifications) -> None:
+        """Background task: run the notification handlers, one at a time and in order.
+
+        Apart from the listener, so that a handler can make calls and wait for the answers.
+        """
+        while not self._closing:
+            notification = await notifications.get()
+            if notification is None:
+                return
+            method, params = notification
+            for handler in list(self._notification_handlers.get(method, [])):
                 try:
                     result = handler(params)
                     if asyncio.iscoroutine(result):

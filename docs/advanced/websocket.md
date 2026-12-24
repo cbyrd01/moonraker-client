@@ -20,7 +20,7 @@ async with AsyncMoonrakerClient("http://printer.local:7125") as client:
     conn_info = await client.identify(
         client_name="my-tool",
         version="1.0.0",
-        client_type="web",  # or "mobile", "desktop", "agent"
+        client_type="other",  # or "web", "mobile", "desktop", "display", "bot", "agent"
         url="https://github.com/my/project",
     )
     print(f"Connection ID: {conn_info['connection_id']}")
@@ -62,8 +62,8 @@ def on_shutdown(params):
     print("Klipper shut down!")
 
 async def on_status(params):
-    # Handlers can be async
-    status = params[0] if params else {}
+    # Handlers can be async, and can make calls on the client
+    status, eventtime = params
     print(f"Status update: {status}")
 
 client.on(NOTIFY_KLIPPY_READY, on_ready)
@@ -73,6 +73,9 @@ client.on(NOTIFY_STATUS_UPDATE, on_status)
 # Remove a handler
 client.off(NOTIFY_KLIPPY_READY, on_ready)
 ```
+
+`params` is a list, empty when the notification has none. Handlers run one at a time, in the
+order in which the notifications arrived. Notifications queue up behind a slow handler.
 
 ## Object Subscriptions
 
@@ -102,6 +105,9 @@ await client.connect_websocket(reconnect=True)
 # Disable for one-shot connections
 await client.connect_websocket(reconnect=False)
 ```
+
+Calls that are waiting for an answer when the connection drops fail with
+`WebSocketConnectionError`. They are not sent again: the printer may already have run them.
 
 Moonraker treats a reconnected client as a new connection. Handlers registered with
 `client.on()` stay in place, but call `identify()` and `subscribe_objects()` again to
