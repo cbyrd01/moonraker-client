@@ -31,17 +31,15 @@ class TestSpoolman:
             assert client.server_spoolman_get_spool_id() == {"spool_id": 2}
         assert sent(httpx_mock) == ("GET", "/server/spoolman/spool_id", None)
 
-    @pytest.mark.parametrize("spool_id", [1, None])
-    def test_set_spool_id(self, httpx_mock: HTTPXMock, spool_id: int | None) -> None:
-        """None has to be sent, because it clears the active spool."""
+    @pytest.mark.parametrize(("spool_id", "body"), [(1, {"spool_id": 1}), (None, {})])
+    def test_set_spool_id(
+        self, httpx_mock: HTTPXMock, spool_id: int | None, body: dict[str, int]
+    ) -> None:
+        """Moonraker clears the spool when spool_id is absent. It cannot convert a null."""
         httpx_mock.add_response(json={"result": {"spool_id": spool_id}})
         with MoonrakerClient(URL) as client:
             client.server_spoolman_set_spool_id(spool_id)
-        assert sent(httpx_mock) == (
-            "POST",
-            "/server/spoolman/spool_id",
-            {"spool_id": spool_id},
-        )
+        assert sent(httpx_mock) == ("POST", "/server/spoolman/spool_id", body)
 
     def test_proxy_sends_the_body(self, httpx_mock: HTTPXMock) -> None:
         httpx_mock.add_response(json={"result": {"response": {"id": 2}, "error": None}})
@@ -85,7 +83,7 @@ class TestSpoolman:
             ("POST", "/server/spoolman/spool_id"),
             ("POST", "/server/spoolman/proxy"),
         ]
-        assert json.loads(requests[2].content) == {"spool_id": None}
+        assert json.loads(requests[2].content) == {}
         assert json.loads(requests[3].content)["body"] == {"filament_id": 1}
 
 
