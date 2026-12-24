@@ -17,6 +17,7 @@
 
 - New methods for Spoolman (`server_spoolman_status()`, `server_spoolman_get_spool_id()`, `server_spoolman_set_spool_id()`, `server_spoolman_proxy()`) and `server_notifiers_list()`.
 - The OpenAPI spec follows Moonraker v0.11.0.
+- `PrinterStatus` has `print_state`. Klipper keeps the file name and duration of the last print after it ends, and this tells whether it is printing, paused, complete, cancelled or failed.
 - Fixed requests that Moonraker refused or misread:
   - `power_device_set()` failed on every call.
   - `wled_on()`, `wled_off()`, `wled_toggle()` and `wled_status()` never reached the strip. `wled_on()` with a preset or brightness uses `/machine/wled/strip`.

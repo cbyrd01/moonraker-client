@@ -88,6 +88,10 @@ class PrinterStatus:
     temperatures: dict[str, TemperatureReading]
     klippy_connected: bool
     klippy_state: str
+    #: Klipper's print_stats state: "standby", "printing", "paused", "complete", "cancelled" or
+    #: "error". ``filename`` and ``print_duration`` stay after a print ends, so check this
+    #: before calling it the current print. None if unknown.
+    print_state: str | None = None
 
 
 @dataclass
@@ -164,6 +168,7 @@ def _parse_printer_status(
         temperatures=_parse_temperatures(status),
         klippy_connected=server_info.get("klippy_connected", False),
         klippy_state=server_info.get("klippy_state", "unknown"),
+        print_state=print_stats.get("state"),
     )
 
 
@@ -242,7 +247,8 @@ def get_print_progress(client: MoonrakerClient) -> PrintProgress | None:
         client: A connected MoonrakerClient.
 
     Returns:
-        PrintProgress if a file is loaded, None otherwise.
+        PrintProgress if a file is loaded, None otherwise. Klipper keeps the last file
+        after a print ends, so ``state`` can also be "complete", "cancelled" or "error".
 
     Raises:
         MoonrakerError: If the request fails.
