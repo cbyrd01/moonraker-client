@@ -272,10 +272,14 @@ class AsyncMoonrakerClient(
     async def connect_websocket(self, reconnect: bool = True) -> None:
         """Establish a WebSocket connection to the Moonraker server.
 
+        Does nothing while connected. Handlers registered with :meth:`on` on an earlier
+        connection stay registered, unless :meth:`disconnect_websocket` closed it.
+
         Args:
             reconnect: If True, automatically reconnect on disconnection.
         """
-        if self._ws is not None and self._ws.is_connected:
+        previous = self._ws
+        if previous is not None and previous.is_connected:
             return
         self._ws = WebSocketTransport(
             ws_url=self._make_ws_url(),
@@ -284,6 +288,10 @@ class AsyncMoonrakerClient(
             reconnect=reconnect,
             request_timeout=self._timeout,
         )
+        if previous is not None:
+            # It may still be trying to reconnect.
+            self._ws.copy_handlers(previous)
+            await previous.disconnect()
         await self._ws.connect()
 
     async def disconnect_websocket(self) -> None:

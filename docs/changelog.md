@@ -9,7 +9,8 @@
 
 - The WebSocket client reconnects after a clean close, such as a Moonraker restart. It used to block the event loop at full CPU.
 - After a dropped connection, one listener task keeps running. A second one used to start, fail, and set `connection_lost_reason` on a working connection.
-- `connect_websocket()` raises `MoonrakerAuthError` when the server rejects the handshake with 401 or 403, and `MoonrakerConnectionError` for other rejected handshakes. Both used to surface as `websockets` exceptions.
+- `connect_websocket()` raises `MoonrakerAuthError` when a proxy rejects the handshake with 401 or 403, and `MoonrakerConnectionError` for other rejected handshakes. Both used to surface as `websockets` exceptions. Moonraker itself accepts the handshake and refuses the calls instead.
+- Calling `connect_websocket()` while the client is reconnecting replaces the old connection and keeps its handlers. The old one used to stay open beside the new one, with the handlers attached to it.
 - `start_print()` raises `FileNotFoundError` only when Moonraker answers 404. Authentication, connection and server errors are no longer reported as a missing file.
 
 ## 0.2.0 (2026-04-17)
