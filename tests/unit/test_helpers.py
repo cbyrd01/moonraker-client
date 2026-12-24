@@ -6,7 +6,13 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from moonraker_client.exceptions import MoonrakerConnectionError, MoonrakerTimeoutError
+from moonraker_client.exceptions import (
+    MoonrakerAPIError,
+    MoonrakerAuthError,
+    MoonrakerConnectionError,
+    MoonrakerError,
+    MoonrakerTimeoutError,
+)
 from moonraker_client.helpers import (
     MIN_SUPPORTED_MOONRAKER_VERSION,
     _with_retry,
@@ -134,9 +140,25 @@ class TestStartPrint:
         mock_client.print_start.assert_called_once_with("test.gcode")
 
     def test_raises_when_file_not_found(self, mock_client: MagicMock) -> None:
-        mock_client.files_metadata.side_effect = MoonrakerConnectionError("not found")
+        mock_client.files_metadata.side_effect = MoonrakerAPIError("not found", status_code=404)
         with pytest.raises(FileNotFoundError, match=r"test\.gcode"):
             start_print(mock_client, "test.gcode")
+
+    @pytest.mark.parametrize(
+        "error",
+        [
+            MoonrakerAuthError("Unauthorized", status_code=401),
+            MoonrakerAPIError("Internal error", status_code=500),
+            MoonrakerConnectionError("refused"),
+        ],
+    )
+    def test_other_errors_are_not_reported_as_a_missing_file(
+        self, mock_client: MagicMock, error: MoonrakerError
+    ) -> None:
+        mock_client.files_metadata.side_effect = error
+        with pytest.raises(type(error)):
+            start_print(mock_client, "test.gcode")
+        mock_client.print_start.assert_not_called()
 
 
 class TestGcodeHelpers:

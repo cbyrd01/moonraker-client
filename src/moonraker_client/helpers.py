@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, BinaryIO, TypeVar
 
 from moonraker_client.exceptions import (
+    MoonrakerAPIError,
     MoonrakerConnectionError,
     MoonrakerError,
     MoonrakerTimeoutError,
@@ -307,10 +308,13 @@ def start_print(client: MoonrakerClient, filename: str) -> str:
 
     Raises:
         FileNotFoundError: If the file doesn't exist on the printer.
+        MoonrakerError: If the check itself fails (authentication, connection, ...).
     """
     try:
         client.files_metadata(filename)
-    except MoonrakerError as err:
+    except MoonrakerAPIError as err:
+        if err.status_code != 404:
+            raise
         raise FileNotFoundError(f"File not found on printer: {filename}") from err
     return client.print_start(filename)
 

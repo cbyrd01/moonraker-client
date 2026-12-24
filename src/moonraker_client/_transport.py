@@ -24,6 +24,7 @@ from moonraker_client._jsonrpc import (
     parse_jsonrpc_message,
 )
 from moonraker_client.auth import build_auth
+from moonraker_client.exceptions import MoonrakerAuthError, MoonrakerConnectionError
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +46,25 @@ def _is_permanent_ws_error(exc: BaseException) -> bool:
     # InvalidURI / InvalidHandshake subclasses that signal a bad target.
     invalid_uri = getattr(websockets.exceptions, "InvalidURI", None)
     return invalid_uri is not None and isinstance(exc, invalid_uri)
+
+
+def _translate_handshake_error(exc: Exception) -> Exception:
+    """Map a rejected WebSocket handshake to the exception HTTP requests raise.
+
+    Anything other than a rejected handshake is returned unchanged.
+    """
+    if not isinstance(exc, websockets.exceptions.InvalidHandshake):
+        return exc
+    status = getattr(getattr(exc, "response", None), "status_code", None)
+    translated: Exception
+    if status in (401, 403):
+        translated = MoonrakerAuthError(
+            f"WebSocket connection rejected: {exc}", status_code=status
+        )
+    else:
+        translated = MoonrakerConnectionError(f"WebSocket connection rejected: {exc}")
+    translated.__cause__ = exc
+    return translated
 
 
 class HttpTransport:
@@ -181,7 +201,7 @@ class WebSocketTransport:
     ones (4xx handshakes — auth failures, invalid URL). Permanent errors
     stop the reconnect loop immediately so the owner can surface a clean
     auth-required error instead of reconnecting forever. When the loop
-    gives up, ``connection_lost`` fires with the triggering exception.
+    gives up, ``connection_lost_reason`` holds the triggering exception.
     """
 
     def __init__(
@@ -257,8 +277,22 @@ class WebSocketTransport:
         ]
 
     async def connect(self) -> None:
-        """Establish the WebSocket connection and start the message listener."""
+        """Establish the WebSocket connection and start the message listener.
+
+        Raises:
+            MoonrakerAuthError: If the server rejects the credentials (401 or 403).
+            MoonrakerConnectionError: If the server refuses the handshake for another reason.
+        """
         self._closing = False
+        self.connection_lost_reason = None
+        try:
+            await self._open()
+        except websockets.exceptions.InvalidHandshake as exc:
+            raise _translate_handshake_error(exc) from exc
+        self._listener_task = asyncio.create_task(self._listen())
+
+    async def _open(self) -> None:
+        """Open the socket. Errors from ``websockets`` reach the caller unchanged."""
         extra_headers: dict[str, str] = {}
         if self._api_key:
             extra_headers["X-Api-Key"] = self._api_key
@@ -275,7 +309,6 @@ class WebSocketTransport:
             additional_headers=extra_headers if extra_headers else None,
         )
         self._connected.set()
-        self._listener_task = asyncio.create_task(self._listen())
         logger.info("WebSocket connected to %s", self.ws_url)
 
     async def disconnect(self) -> None:
@@ -333,65 +366,70 @@ class WebSocketTransport:
             raise
 
     async def _listen(self) -> None:
-        """Background task that reads messages from the WebSocket."""
-        reconnect_delay = 1.0
-        while not self._closing:
+        """Background task: read messages, and reconnect when the connection ends."""
+        reconnect_delay = min(1.0, self._max_reconnect_delay)
+        while self._connection is not None:
+            lost_reason: Exception | None = None
             try:
-                if self._connection is None:
-                    break
+                # The iterator ends without an exception when the server closes
+                # cleanly (1000 or 1001, which Moonraker sends when it shuts down).
                 async for raw_message in self._connection:
-                    reconnect_delay = 1.0  # Reset on successful message
-                    try:
-                        message = parse_jsonrpc_message(raw_message)
-                    except Exception:
-                        logger.warning("Failed to parse WebSocket message: %s", raw_message[:200])
-                        continue
-
-                    if is_response(message):
-                        request_id = message["id"]
-                        future = self._pending.pop(request_id, None)
-                        if future is not None and not future.done():
-                            try:
-                                result = extract_result(message)
-                                future.set_result(result)
-                            except Exception as exc:
-                                future.set_exception(exc)
-                    elif is_notification(message):
-                        method, params = extract_notification(message)
-                        handlers = self._notification_handlers.get(method, [])
-                        for handler in handlers:
-                            try:
-                                result = handler(params)
-                                if asyncio.iscoroutine(result):
-                                    await result
-                            except Exception as handler_exc:
-                                logger.exception("Error in notification handler for %s", method)
-                                self._notify_handler_error(method, handler_exc)
+                    reconnect_delay = min(1.0, self._max_reconnect_delay)
+                    await self._handle_message(raw_message)
             except websockets.ConnectionClosed as exc:
-                self._connected.clear()
-                if self._closing or not self._reconnect:
-                    self.connection_lost_reason = exc if not self._closing else None
-                    break
+                lost_reason = exc
+            except Exception as exc:
+                logger.exception("Unexpected error in WebSocket listener")
+                self.connection_lost_reason = exc
+                return
+
+            self._connected.clear()
+            if self._closing:
+                return
+            if not self._reconnect:
+                self.connection_lost_reason = lost_reason
+                return
+            while not self._closing:
                 logger.info("WebSocket disconnected, reconnecting in %.1fs...", reconnect_delay)
                 await asyncio.sleep(reconnect_delay)
                 reconnect_delay = min(reconnect_delay * 2, self._max_reconnect_delay)
                 try:
-                    await self.connect()
-                except Exception as reconnect_exc:
-                    if _is_permanent_ws_error(reconnect_exc):
+                    await self._open()
+                    break
+                except Exception as exc:
+                    if _is_permanent_ws_error(exc):
                         logger.error(
-                            "WebSocket reconnection hit a permanent error (%s); giving up",
-                            reconnect_exc,
+                            "WebSocket reconnection hit a permanent error (%s); giving up", exc
                         )
-                        self.connection_lost_reason = reconnect_exc
-                        break
-                    logger.warning("Reconnection failed (%s); retrying...", reconnect_exc)
-            except asyncio.CancelledError:
-                break
-            except Exception as exc:
-                logger.exception("Unexpected error in WebSocket listener")
-                self.connection_lost_reason = exc
-                break
+                        self.connection_lost_reason = _translate_handshake_error(exc)
+                        return
+                    logger.warning("Reconnection failed (%s); retrying...", exc)
+
+    async def _handle_message(self, raw_message: str | bytes) -> None:
+        """Resolve the pending request, or run the notification handlers, for one message."""
+        try:
+            message = parse_jsonrpc_message(raw_message)
+        except Exception:
+            logger.warning("Failed to parse WebSocket message: %r", raw_message[:200])
+            return
+
+        if is_response(message):
+            future = self._pending.pop(message["id"], None)
+            if future is not None and not future.done():
+                try:
+                    future.set_result(extract_result(message))
+                except Exception as exc:
+                    future.set_exception(exc)
+        elif is_notification(message):
+            method, params = extract_notification(message)
+            for handler in self._notification_handlers.get(method, []):
+                try:
+                    result = handler(params)
+                    if asyncio.iscoroutine(result):
+                        await result
+                except Exception as exc:
+                    logger.exception("Error in notification handler for %s", method)
+                    self._notify_handler_error(method, exc)
 
     def _notify_handler_error(self, method: str, exc: Exception) -> None:
         """Dispatch a notification-handler exception to any registered observers.

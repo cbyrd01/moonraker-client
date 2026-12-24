@@ -102,3 +102,10 @@ await client.connect_websocket(reconnect=True)
 # Disable for one-shot connections
 await client.connect_websocket(reconnect=False)
 ```
+
+Moonraker treats a reconnected client as a new connection. Handlers registered with
+`client.on()` stay in place, but call `identify()` and `subscribe_objects()` again to
+resume status updates.
+
+A rejected handshake (401 or 403) raises `MoonrakerAuthError` from `connect_websocket()`.
+During a reconnect it ends the retries instead.
