@@ -10,9 +10,11 @@ import json
 import threading
 from typing import Any
 
+from moonraker_client.exceptions import MoonrakerError
 
-class JsonRpcError(Exception):
-    """Raised when a JSON-RPC error response is received."""
+
+class JsonRpcError(MoonrakerError):
+    """Raised when Moonraker answers a WebSocket request with an error."""
 
     def __init__(self, code: int, message: str, data: Any = None) -> None:
         self.code = code

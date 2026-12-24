@@ -2,6 +2,18 @@
 
 ## 0.3.0 (unreleased)
 
+**Breaking changes**
+
+- Helpers raise a `MoonrakerError` when a request fails:
+  - `get_temperatures()` returned `{}`, `is_printing()` returned `False` and `get_print_progress()` returned `None`. So did their async versions.
+  - `get_printer_status()` left out temperatures and the print job. It still does while Klipper isn't ready, for example after a config error.
+  - `wait_for_temps()` and `restart_firmware()` returned `False`. They still wait out a dropped connection, raise a refused key at once, and raise the last error if the printer can't be reached when the time is up.
+
+  What to change: wrap these calls in `try` / `except MoonrakerError` where a script should carry on. See [Error handling](advanced/error-handling.md#helpers).
+- `JsonRpcError` is a `MoonrakerError`. `except JsonRpcError` works as before. What to change: if a `try` has both, put `except JsonRpcError` before `except MoonrakerError`.
+
+**Other changes**
+
 - New methods for Spoolman (`server_spoolman_status()`, `server_spoolman_get_spool_id()`, `server_spoolman_set_spool_id()`, `server_spoolman_proxy()`) and `server_notifiers_list()`.
 - The OpenAPI spec follows Moonraker v0.11.0.
 - Fixed requests that Moonraker refused or misread:

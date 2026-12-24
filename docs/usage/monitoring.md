@@ -76,3 +76,6 @@ with MoonrakerClient("http://printer.local:7125") as client:
             print(f"{progress.filename}: {progress.progress_pct}% ({progress.state})")
         time.sleep(5)
 ```
+
+The helpers raise a `MoonrakerError` when a request fails, so a dropped connection ends this loop with
+an error and not as a finished print. Catch it to keep polling.

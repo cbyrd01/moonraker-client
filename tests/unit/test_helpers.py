@@ -50,13 +50,6 @@ class TestGetTemperatures:
         assert temps["extruder"].target == 210.0
         assert temps["heater_bed"].power == 0.1
 
-    def test_returns_empty_on_error(self, mock_client: MagicMock) -> None:
-        mock_client.printer_objects_query.side_effect = MoonrakerConnectionError(
-            "connection failed"
-        )
-        temps = get_temperatures(mock_client)
-        assert temps == {}
-
 
 class TestIsPrinting:
     def test_true_when_printing(self, mock_client: MagicMock) -> None:
@@ -69,10 +62,6 @@ class TestIsPrinting:
         mock_client.printer_objects_query.return_value = {
             "status": {"print_stats": {"state": "standby"}}
         }
-        assert is_printing(mock_client) is False
-
-    def test_false_on_error(self, mock_client: MagicMock) -> None:
-        mock_client.printer_objects_query.side_effect = MoonrakerConnectionError("fail")
         assert is_printing(mock_client) is False
 
 

@@ -8,6 +8,7 @@ MoonrakerError (base)
     WebSocketConnectionError  # Also a ConnectionError
   MoonrakerTimeoutError       # Request timed out
     WebSocketTimeoutError     # Also a TimeoutError
+  JsonRpcError                # Moonraker answered a WebSocket request with an error
   MoonrakerAPIError           # Server returned an error response
     MoonrakerAuthError        # 401/403 authentication errors
 ```
@@ -60,8 +61,23 @@ except JsonRpcError as e:
     print(f"JSON-RPC error {e.code}: {e.message}")
 ```
 
-`JsonRpcError` is not a `MoonrakerError`. Connection failures and timeouts on the WebSocket are:
-`WebSocketConnectionError` and `WebSocketTimeoutError`, both in `moonraker_client.exceptions`.
+It is a `MoonrakerError`, so put `except JsonRpcError` before `except MoonrakerError`. It is not a
+`MoonrakerAPIError`: it has `code`, `message` and `data`, and no HTTP status. A refused key also
+arrives as a `JsonRpcError`.
+
+Connection failures and timeouts on the WebSocket raise `WebSocketConnectionError` and
+`WebSocketTimeoutError`, both in `moonraker_client.exceptions`.
+
+## Helpers
+
+A helper raises the `MoonrakerError` of a request that fails. `False`, `{}` and `None` are answers
+from the printer. Three helpers handle some errors themselves:
+
+| Helper | Behaviour |
+| --- | --- |
+| `get_printer_status()` | While Klipper isn't ready it can refuse the query for temperatures and the print job. Those fields are then empty, and `state_message` says why. |
+| `wait_for_temps()` | Keeps waiting after a dropped connection or an error from Klipper. If the last request before the timeout failed, that error is raised. A refused key is raised at once. |
+| `restart_firmware()` | Sends the restart once and raises if that fails. Then waits like `wait_for_temps()`. |
 
 After a timeout or a lost connection the request may still have run. Check the printer's state
 before sending a command again.
