@@ -24,8 +24,10 @@ from moonraker_client.api.files import AsyncFilesMixin, FilesMixin
 from moonraker_client.api.history import AsyncHistoryMixin, HistoryMixin
 from moonraker_client.api.jobs import AsyncJobsMixin, JobsMixin
 from moonraker_client.api.machine import AsyncMachineMixin, MachineMixin
+from moonraker_client.api.notifiers import AsyncNotifiersMixin, NotifiersMixin
 from moonraker_client.api.printer import AsyncPrinterMixin, PrinterMixin
 from moonraker_client.api.server import AsyncServerMixin, ServerMixin
+from moonraker_client.api.spoolman import AsyncSpoolmanMixin, SpoolmanMixin
 from moonraker_client.api.updates import AsyncUpdatesMixin, UpdatesMixin
 from moonraker_client.api.webcams import AsyncWebcamsMixin, WebcamsMixin
 
@@ -61,6 +63,8 @@ class MoonrakerClient(
     DevicesMixin,
     WebcamsMixin,
     AnnouncementsMixin,
+    SpoolmanMixin,
+    NotifiersMixin,
 ):
     """Synchronous client for the Moonraker API.
 
@@ -175,6 +179,8 @@ class AsyncMoonrakerClient(
     AsyncDevicesMixin,
     AsyncWebcamsMixin,
     AsyncAnnouncementsMixin,
+    AsyncSpoolmanMixin,
+    AsyncNotifiersMixin,
 ):
     """Asynchronous client for the Moonraker API.
 

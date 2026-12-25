@@ -1,6 +1,6 @@
-"""API endpoints for Integrations operations.
+"""API endpoints for Integrations operations. The clients do not include these mixins.
 
-Auto-generated from OpenAPI spec. Hand-tune as needed.
+Generated once from openapi/openapi.yaml, maintained by hand since.
 """
 
 from __future__ import annotations
@@ -10,13 +10,6 @@ from typing import Any
 
 class IntegrationsMixin:
     """Synchronous integrations API methods."""
-
-    def server_notifiers_list(self) -> Any:
-        """List Notifiers
-
-        JSON-RPC method: server.notifiers.list
-        """
-        return self._request("GET", "/server/notifiers/list")
 
     def debug_notifiers_test(self, name: str) -> Any:
         """Test a notifier (debug)
@@ -35,74 +28,6 @@ class IntegrationsMixin:
         body: dict[str, Any] = {}
         body["name"] = name
         return self._request("POST", "/debug/notifiers/test", json=body)
-
-    def server_spoolman_status(self) -> Any:
-        """Get Spoolman Status
-
-        Returns the current status of the spoolman module.
-
-        JSON-RPC method: server.spoolman.status
-        """
-        return self._request("GET", "/server/spoolman/status")
-
-    def server_spoolman_spoolid(self) -> Any:
-        """Get active spool
-
-        Retrieve the ID of the spool to which Moonraker reports usage for Spoolman.
-
-        JSON-RPC method: server.spoolman.get_spool_id
-        """
-        return self._request("GET", "/server/spoolman/spool_id")
-
-    def server_spoolman_proxy(
-        self,
-        request_method: str,
-        path: str,
-        use_v2_response: bool = False,
-        query: str | None = None,
-        body: dict[str, Any] | None = None,
-    ) -> Any:
-        """Proxy
-
-        Proxy an API request to the Spoolman Server.
-
-        See Spoolman's [OpenAPI Description](https://donkie.github.io/Spoolman/) for
-        detailed information about it's API.
-
-        **Note:** The version 2 response has been added to eliminate ambiguity between
-        Spoolman errors and Moonraker errors.  With version 1 a frontend
-        is not able to reliably to determine if the error is sourced from
-        Spoolman or Moonraker.  Version 2 responses will return success
-        unless Moonraker is the source of the error.
-
-        The version 2 response is currently opt-in to avoid breaking
-        existing implementations, however in the future it will be
-        required, at which point the version 1 response will be removed.
-        The version 1 response is now deprecated.
-
-        **Note:** Version 1 responses are proxied directly.  See Spoolman's API
-        documentation for response specifications.  Errors are also
-        proxied directly.
-
-        Args:
-            use_v2_response: When set to `true` the request will return a version 2 response. (optional)
-            request_method: The HTTP request method of the API call to proxy.
-            path: The path section of the API endpoint to proxy.  It must include the version, ie:
-            query: An optional query string component of the URL to proxy.  A `null` value will omi (optional)
-            body: An optional body containing request parameters for the API call.  This should be (optional)
-
-        JSON-RPC method: server.spoolman.proxy
-        """
-        body: dict[str, Any] = {}
-        if use_v2_response is not None:
-            body["use_v2_response"] = use_v2_response
-        body["request_method"] = request_method
-        body["path"] = path
-        if query is not None:
-            body["query"] = query
-        if body is not None:
-            body["body"] = body
-        return self._request("POST", "/server/spoolman/proxy", json=body)
 
     def server_analysis_status(self) -> Any:
         """Get Analysis Status
@@ -251,13 +176,6 @@ class IntegrationsMixin:
 class AsyncIntegrationsMixin:
     """Asynchronous integrations API methods."""
 
-    async def server_notifiers_list(self) -> Any:
-        """List Notifiers
-
-        JSON-RPC method: server.notifiers.list
-        """
-        return await self._request("GET", "/server/notifiers/list")
-
     async def debug_notifiers_test(self, name: str) -> Any:
         """Test a notifier (debug)
 
@@ -275,74 +193,6 @@ class AsyncIntegrationsMixin:
         body: dict[str, Any] = {}
         body["name"] = name
         return await self._request("POST", "/debug/notifiers/test", json=body)
-
-    async def server_spoolman_status(self) -> Any:
-        """Get Spoolman Status
-
-        Returns the current status of the spoolman module.
-
-        JSON-RPC method: server.spoolman.status
-        """
-        return await self._request("GET", "/server/spoolman/status")
-
-    async def server_spoolman_spoolid(self) -> Any:
-        """Get active spool
-
-        Retrieve the ID of the spool to which Moonraker reports usage for Spoolman.
-
-        JSON-RPC method: server.spoolman.get_spool_id
-        """
-        return await self._request("GET", "/server/spoolman/spool_id")
-
-    async def server_spoolman_proxy(
-        self,
-        request_method: str,
-        path: str,
-        use_v2_response: bool = False,
-        query: str | None = None,
-        body: dict[str, Any] | None = None,
-    ) -> Any:
-        """Proxy
-
-        Proxy an API request to the Spoolman Server.
-
-        See Spoolman's [OpenAPI Description](https://donkie.github.io/Spoolman/) for
-        detailed information about it's API.
-
-        **Note:** The version 2 response has been added to eliminate ambiguity between
-        Spoolman errors and Moonraker errors.  With version 1 a frontend
-        is not able to reliably to determine if the error is sourced from
-        Spoolman or Moonraker.  Version 2 responses will return success
-        unless Moonraker is the source of the error.
-
-        The version 2 response is currently opt-in to avoid breaking
-        existing implementations, however in the future it will be
-        required, at which point the version 1 response will be removed.
-        The version 1 response is now deprecated.
-
-        **Note:** Version 1 responses are proxied directly.  See Spoolman's API
-        documentation for response specifications.  Errors are also
-        proxied directly.
-
-        Args:
-            use_v2_response: When set to `true` the request will return a version 2 response. (optional)
-            request_method: The HTTP request method of the API call to proxy.
-            path: The path section of the API endpoint to proxy.  It must include the version, ie:
-            query: An optional query string component of the URL to proxy.  A `null` value will omi (optional)
-            body: An optional body containing request parameters for the API call.  This should be (optional)
-
-        JSON-RPC method: server.spoolman.proxy
-        """
-        body: dict[str, Any] = {}
-        if use_v2_response is not None:
-            body["use_v2_response"] = use_v2_response
-        body["request_method"] = request_method
-        body["path"] = path
-        if query is not None:
-            body["query"] = query
-        if body is not None:
-            body["body"] = body
-        return await self._request("POST", "/server/spoolman/proxy", json=body)
 
     async def server_analysis_status(self) -> Any:
         """Get Analysis Status

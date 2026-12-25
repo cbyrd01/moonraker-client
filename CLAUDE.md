@@ -28,9 +28,9 @@ uv run ruff format src tests
 # Type check
 uv run mypy
 
-# Regenerate the OpenAPI spec and Python client code
+# Regenerate the OpenAPI spec
 # (requires: `git submodule update --init`)
-./tools/regenerate_openapi.sh
+tools/update_openapi.sh
 ```
 
 ## Architecture
@@ -45,13 +45,13 @@ uv run mypy
 - `src/moonraker_client/exceptions.py` - Exception hierarchy (MoonrakerError -> APIError, AuthError, etc.)
 - `src/moonraker_client/helpers.py` - High-level convenience functions (sync + async variants: get_temperatures, start_print, etc.)
 - `src/moonraker_client/models/` - Dataclass models generated from OpenAPI schemas
-- `src/moonraker_client/api/` - Endpoint mixin classes (one per API category, 12 total)
+- `src/moonraker_client/api/` - Endpoint mixin classes (one per API category). `integrations.py` and `extensions.py` are not part of the clients
 
 ### Key Patterns
 
 - **Mixin composition**: Each `api/*.py` defines sync + async mixin classes. The client classes inherit all mixins, giving a flat `client.method()` API.
 - **Response unwrapping**: Moonraker wraps all responses in `{"result": ...}`. The `_base.py:unwrap_response()` handles this automatically.
-- **Generated code, two-stage pipeline**: `third_party/moonraker` (submodule → Arksine/moonraker) supplies `docs/external_api/*.md`; `openapi/scripts/generate_openapi.py` writes `openapi/openapi.yaml`; `tools/generate.py` consumes that YAML to write `api/*.py` and `models/generated.py`. Both stages are wrapped by `tools/regenerate_openapi.sh`. The YAML and Python output are committed; `api/*.py` files are hand-tuned after generation (e.g. `files.py` `_ProgressReader`).
+- **Generated spec, hand-written client**: the `third_party/moonraker` submodule, pinned to a release tag, supplies `docs/external_api/*.md`; `tools/update_openapi.sh` builds `openapi/openapi.yaml` from it. `api/*.py` and `models/generated.py` were generated once and are maintained by hand. `tests/unit/test_spec_coverage.py` fails when a spec operation has neither a method nor an entry in `NOT_COVERED`.
 - **WebSocket is optional**: HTTP works standalone. WebSocket requires explicit `connect_websocket()` and is async-only.
 - **Error handling**: Helpers catch `MoonrakerError` (not bare `Exception`) for expected failure modes. `JsonRpcError` is exported from the public API for WebSocket error handling.
 - **Async helpers**: Key helpers have async variants prefixed with `async_` (e.g., `async_get_printer_status`, `async_get_temperatures`).
@@ -73,7 +73,7 @@ uv run mypy
 
 ### Workflows
 
-- `.github/workflows/ci.yml` — runs on every PR and push to `main`. Unit tests on Python 3.9 to 3.15, on 3.9 with the oldest supported dependencies, and on Debian 11 arm64. Lint and mypy run once, on the Python in `.python-version`. A gitleaks scan of the full history and a zizmor audit of the workflows. Functional tests are not run in CI.
+- `.github/workflows/ci.yml` — runs on every PR and push to `main`. Unit tests on Python 3.9 to 3.15, on 3.9 with the oldest supported dependencies, and on Debian 11 arm64. Lint and mypy run once, on the Python in `.python-version`. A gitleaks scan of the full history and a zizmor audit of the workflows. A check that the committed spec matches the submodule. Functional tests are not run in CI.
 - `.github/workflows/release.yml` — triggered on `v*.*.*` tag push (and `workflow_dispatch` for TestPyPI-only dry-runs). Three jobs: `build` (sdist + wheel via `uv build`) → `publish-testpypi` → `publish-pypi`. The PyPI job is gated on a tag ref, so manual dispatch can never reach prod PyPI.
 
 ### PyPI Trusted Publishing (OIDC — no API tokens)

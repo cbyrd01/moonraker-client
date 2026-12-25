@@ -14,6 +14,7 @@ uv export --quiet --locked --no-default-groups --group test --no-emit-project \
 docker run --rm \
     --volume "$dist:/dist:ro" \
     --volume "$PWD/tests:/src/tests:ro" \
+    --volume "$PWD/openapi:/src/openapi:ro" \
     --volume "$PWD/pyproject.toml:/src/pyproject.toml:ro" \
     --workdir /src \
     debian:bullseye-slim bash -euxc '
