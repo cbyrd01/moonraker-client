@@ -46,7 +46,7 @@ except MoonrakerError as e:
 
 - `status_code` - HTTP status code (400, 404, 500, etc.)
 - `error_code` - Moonraker-specific error code from the response body
-- `message` - Human-readable error description
+- `message` - Human-readable error description. Moonraker after v0.11.0 sends only the standard phrase of the status, such as "Bad Request", and the reason in a traceback. The client then takes the reason from there
 
 ## WebSocket Errors
 

@@ -23,6 +23,7 @@
   - `wled_status()` and `sensors_info()` without a name return all strips or sensors, as documented. They used to fail.
   - `access_login()` without `source` and `server_logs_rollover()` without `application` failed on every call.
   - `server_database_backup()` without `filename` wrote to a file literally named `sqldb-backup-{timespec}.db`, overwriting the previous backup.
+- Errors have their reason again with Moonraker after v0.11.0, which sends "Bad Request" and puts the reason in a traceback. Some errors of v0.11.0 have one now too, such as "Invalid API Key". An error response without a message no longer ends up in the exception as a whole.
 - `files_download()` and `files_delete()` quote the file name. `#` and `?` used to cut it short, so a delete could hit a different file.
 - `files_klippy_log()` and `files_moonraker_log()` return the log as `bytes`. They used to fail on every log.
 - An answer that isn't JSON, a redirect or an invalid URL raises a `MoonrakerError`. `files_download()` used to return the body of a redirect as the file.
