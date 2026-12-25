@@ -51,7 +51,7 @@ class DatabaseMixin:
         """
         return self._request("POST", "/server/database/compact")
 
-    def server_database_backup(self, filename: str = "sqldb-backup-{timespec}.db") -> Any:
+    def server_database_backup(self, filename: str | None = None) -> Any:
         """Backup Database
 
         Creates a backup of the current database.  The backup will be
@@ -64,7 +64,8 @@ class DatabaseMixin:
         `<year><month><day>-<hour><minute><second>`
 
         Args:
-            filename: The file name of the saved backup file. (optional)
+            filename: Name of the backup file, used as given. When left out, Moonraker picks
+                ``sqldb-backup-{timespec}.db`` with the time filled in.
 
         JSON-RPC method: server.database.post_backup
         """
@@ -178,7 +179,7 @@ class AsyncDatabaseMixin:
         """
         return await self._request("POST", "/server/database/compact")
 
-    async def server_database_backup(self, filename: str = "sqldb-backup-{timespec}.db") -> Any:
+    async def server_database_backup(self, filename: str | None = None) -> Any:
         """Backup Database
 
         Creates a backup of the current database.  The backup will be
@@ -191,7 +192,8 @@ class AsyncDatabaseMixin:
         `<year><month><day>-<hour><minute><second>`
 
         Args:
-            filename: The file name of the saved backup file. (optional)
+            filename: Name of the backup file, used as given. When left out, Moonraker picks
+                ``sqldb-backup-{timespec}.db`` with the time filled in.
 
         JSON-RPC method: server.database.post_backup
         """

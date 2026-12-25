@@ -34,11 +34,13 @@ class DevicesMixin:
 
         Args:
             device: The name of the device.
-            action: The action to take ("on" or "off").
+            action: "on", "off" or "toggle".
 
         JSON-RPC method: machine.device_power.post_device
         """
-        return self._request("POST", "/machine/device_power/device", json={device: action})  # type: ignore[attr-defined]
+        return self._request(
+            "POST", "/machine/device_power/device", json={"device": device, "action": action}
+        )  # type: ignore[attr-defined]
 
     def power_on(self, **devices: Any) -> dict[str, str]:
         """Turn on power devices.
@@ -73,10 +75,11 @@ class DevicesMixin:
 
         JSON-RPC method: machine.wled.status
         """
-        params: dict[str, Any] = {}
-        if strip is not None:
-            params["strip"] = strip
-        return self._request("GET", "/machine/wled/status", params=params)  # type: ignore[attr-defined]
+        if strip is None:
+            result = self._request("GET", "/machine/wled/strips")  # type: ignore[attr-defined]
+            return result["strips"]
+        # The endpoint takes the names of the strips as keys and ignores the values.
+        return self._request("GET", "/machine/wled/status", params={strip: ""})  # type: ignore[attr-defined]
 
     def wled_on(
         self, strip: str, preset: int | None = None, brightness: int | None = None
@@ -90,12 +93,14 @@ class DevicesMixin:
 
         JSON-RPC method: machine.wled.on
         """
-        body: dict[str, Any] = {"strip": strip}
+        if preset is None and brightness is None:
+            return self._request("POST", "/machine/wled/on", json={strip: None})  # type: ignore[attr-defined]
+        body: dict[str, Any] = {"strip": strip, "action": "on"}
         if preset is not None:
             body["preset"] = preset
         if brightness is not None:
             body["brightness"] = brightness
-        return self._request("POST", "/machine/wled/on", json=body)  # type: ignore[attr-defined]
+        return self._request("POST", "/machine/wled/strip", json=body)  # type: ignore[attr-defined]
 
     def wled_off(self, strip: str) -> dict[str, Any]:
         """Turn off a WLED strip.
@@ -105,7 +110,7 @@ class DevicesMixin:
 
         JSON-RPC method: machine.wled.off
         """
-        return self._request("POST", "/machine/wled/off", json={"strip": strip})  # type: ignore[attr-defined]
+        return self._request("POST", "/machine/wled/off", json={strip: None})  # type: ignore[attr-defined]
 
     def wled_toggle(self, strip: str) -> dict[str, Any]:
         """Toggle a WLED strip on/off.
@@ -115,7 +120,7 @@ class DevicesMixin:
 
         JSON-RPC method: machine.wled.toggle
         """
-        return self._request("POST", "/machine/wled/toggle", json={"strip": strip})  # type: ignore[attr-defined]
+        return self._request("POST", "/machine/wled/toggle", json={strip: None})  # type: ignore[attr-defined]
 
     def sensors_list(self) -> dict[str, Any]:
         """List configured sensors.
@@ -132,10 +137,10 @@ class DevicesMixin:
 
         JSON-RPC method: server.sensors.info
         """
-        params: dict[str, Any] = {}
-        if sensor is not None:
-            params["sensor"] = sensor
-        return self._request("GET", "/server/sensors/info", params=params)  # type: ignore[attr-defined]
+        if sensor is None:
+            result = self._request("GET", "/server/sensors/list")  # type: ignore[attr-defined]
+            return result["sensors"]
+        return self._request("GET", "/server/sensors/info", params={"sensor": sensor})  # type: ignore[attr-defined]
 
     def sensors_measurements(self, sensor: str | None = None) -> dict[str, Any]:
         """Get sensor measurements.
@@ -166,7 +171,9 @@ class AsyncDevicesMixin:
 
     async def power_device_set(self, device: str, action: str) -> dict[str, Any]:
         """Set the state of a power device."""
-        return await self._request("POST", "/machine/device_power/device", json={device: action})  # type: ignore[attr-defined]
+        return await self._request(
+            "POST", "/machine/device_power/device", json={"device": device, "action": action}
+        )  # type: ignore[attr-defined]
 
     async def power_on(self, **devices: Any) -> dict[str, str]:
         """Turn on power devices."""
@@ -182,29 +189,32 @@ class AsyncDevicesMixin:
 
     async def wled_status(self, strip: str | None = None) -> dict[str, Any]:
         """Get WLED strip status."""
-        params: dict[str, Any] = {}
-        if strip is not None:
-            params["strip"] = strip
-        return await self._request("GET", "/machine/wled/status", params=params)  # type: ignore[attr-defined]
+        if strip is None:
+            result = await self._request("GET", "/machine/wled/strips")  # type: ignore[attr-defined]
+            return result["strips"]
+        # The endpoint takes the names of the strips as keys and ignores the values.
+        return await self._request("GET", "/machine/wled/status", params={strip: ""})  # type: ignore[attr-defined]
 
     async def wled_on(
         self, strip: str, preset: int | None = None, brightness: int | None = None
     ) -> dict[str, Any]:
         """Turn on a WLED strip."""
-        body: dict[str, Any] = {"strip": strip}
+        if preset is None and brightness is None:
+            return await self._request("POST", "/machine/wled/on", json={strip: None})  # type: ignore[attr-defined]
+        body: dict[str, Any] = {"strip": strip, "action": "on"}
         if preset is not None:
             body["preset"] = preset
         if brightness is not None:
             body["brightness"] = brightness
-        return await self._request("POST", "/machine/wled/on", json=body)  # type: ignore[attr-defined]
+        return await self._request("POST", "/machine/wled/strip", json=body)  # type: ignore[attr-defined]
 
     async def wled_off(self, strip: str) -> dict[str, Any]:
         """Turn off a WLED strip."""
-        return await self._request("POST", "/machine/wled/off", json={"strip": strip})  # type: ignore[attr-defined]
+        return await self._request("POST", "/machine/wled/off", json={strip: None})  # type: ignore[attr-defined]
 
     async def wled_toggle(self, strip: str) -> dict[str, Any]:
         """Toggle a WLED strip on/off."""
-        return await self._request("POST", "/machine/wled/toggle", json={"strip": strip})  # type: ignore[attr-defined]
+        return await self._request("POST", "/machine/wled/toggle", json={strip: None})  # type: ignore[attr-defined]
 
     async def sensors_list(self) -> dict[str, Any]:
         """List configured sensors."""
@@ -212,10 +222,10 @@ class AsyncDevicesMixin:
 
     async def sensors_info(self, sensor: str | None = None) -> dict[str, Any]:
         """Get sensor info."""
-        params: dict[str, Any] = {}
-        if sensor is not None:
-            params["sensor"] = sensor
-        return await self._request("GET", "/server/sensors/info", params=params)  # type: ignore[attr-defined]
+        if sensor is None:
+            result = await self._request("GET", "/server/sensors/list")  # type: ignore[attr-defined]
+            return result["sensors"]
+        return await self._request("GET", "/server/sensors/info", params={"sensor": sensor})  # type: ignore[attr-defined]
 
     async def sensors_measurements(self, sensor: str | None = None) -> dict[str, Any]:
         """Get sensor measurements."""

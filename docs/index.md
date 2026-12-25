@@ -4,7 +4,7 @@ A typed, ergonomic Python client library for the [Moonraker API](https://moonrak
 
 ## Features
 
-- **API coverage** - 116 of the 152 REST operations in the Moonraker v0.11.0 docs
+- **API coverage** - 117 of the 152 REST operations in the Moonraker v0.11.0 docs
 - **Sync + Async** - Both `MoonrakerClient` and `AsyncMoonrakerClient` with identical APIs
 - **WebSocket support** - JSON-RPC 2.0 over WebSocket with notification subscriptions
 - **Helper functions** - High-level convenience functions for common printer operations

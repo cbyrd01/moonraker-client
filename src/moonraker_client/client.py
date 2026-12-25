@@ -110,7 +110,7 @@ class MoonrakerClient(
             response = self._transport.request(
                 method, path, params=params, json=json, data=data, files=files
             )
-        except httpx.HTTPError as exc:
+        except (httpx.HTTPError, httpx.InvalidURL) as exc:
             handle_request_error(exc)
         return unwrap_response(response)
 
@@ -130,7 +130,7 @@ class MoonrakerClient(
         """
         try:
             with self._transport.client.stream("GET", path) as response:
-                if response.status_code >= 400:
+                if not response.is_success:
                     # Materialize the body so the error handler in
                     # ``unwrap_response`` can extract a proper error
                     # message — for 4xx/5xx we expect JSON.
@@ -151,7 +151,7 @@ class MoonrakerClient(
                     if progress is not None:
                         progress(received, total)
                 return b"".join(chunks)
-        except httpx.HTTPError as exc:
+        except (httpx.HTTPError, httpx.InvalidURL) as exc:
             handle_request_error(exc)
             return b""  # unreachable — handle_request_error raises
 
@@ -231,7 +231,7 @@ class AsyncMoonrakerClient(
             response = await self._transport.request(
                 method, path, params=params, json=json, data=data, files=files
             )
-        except httpx.HTTPError as exc:
+        except (httpx.HTTPError, httpx.InvalidURL) as exc:
             handle_request_error(exc)
         return unwrap_response(response)
 
@@ -247,7 +247,7 @@ class AsyncMoonrakerClient(
         """
         try:
             async with self._transport.client.stream("GET", path) as response:
-                if response.status_code >= 400:
+                if not response.is_success:
                     await response.aread()
                     unwrap_response(response)
                     return b""
@@ -265,7 +265,7 @@ class AsyncMoonrakerClient(
                     if progress is not None:
                         progress(received, total)
                 return b"".join(chunks)
-        except httpx.HTTPError as exc:
+        except (httpx.HTTPError, httpx.InvalidURL) as exc:
             handle_request_error(exc)
             return b""
 

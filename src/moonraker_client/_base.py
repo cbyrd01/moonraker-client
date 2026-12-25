@@ -28,7 +28,7 @@ def unwrap_response(response: httpx.Response) -> Any:
 
     Raises:
         MoonrakerAuthError: On 401 or 403 responses.
-        MoonrakerAPIError: On other error responses.
+        MoonrakerAPIError: On other error responses, redirects and answers that are not JSON.
     """
     if response.status_code in (401, 403):
         try:
@@ -63,7 +63,21 @@ def unwrap_response(response: httpx.Response) -> Any:
     if response.status_code == 204:
         return None
 
-    body = response.json()
+    if not response.is_success:
+        target = response.headers.get("location", "an unknown location")
+        raise MoonrakerAPIError(
+            message=f"Unexpected redirect to {target}",
+            status_code=response.status_code,
+        )
+
+    try:
+        body = response.json()
+    except ValueError as exc:
+        content_type = response.headers.get("content-type", "no content type")
+        raise MoonrakerAPIError(
+            message=f"The answer is not JSON ({content_type}). Is this a Moonraker server?",
+            status_code=response.status_code,
+        ) from exc
 
     # Moonraker wraps results in {"result": ...}
     if isinstance(body, dict) and "result" in body:

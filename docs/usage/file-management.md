@@ -94,6 +94,6 @@ result = client.files_zip(
 ## Log Files
 
 ```python
-klippy_log = client.files_klippy_log()
+klippy_log = client.files_klippy_log()  # bytes
 moonraker_log = client.files_moonraker_log()
 ```
