@@ -53,7 +53,7 @@ tools/update_openapi.sh
 - **Response unwrapping**: Moonraker wraps all responses in `{"result": ...}`. The `_base.py:unwrap_response()` handles this automatically.
 - **Generated spec, hand-written client**: the `third_party/moonraker` submodule, pinned to a release tag, supplies `docs/external_api/*.md`; `tools/update_openapi.sh` builds `openapi/openapi.yaml` from it. `api/*.py` and `models/generated.py` were generated once and are maintained by hand. `tests/unit/test_spec_coverage.py` fails when a spec operation has neither a method nor an entry in `NOT_COVERED`.
 - **WebSocket is optional**: HTTP works standalone. WebSocket requires explicit `connect_websocket()` and is async-only.
-- **Error handling**: Helpers catch `MoonrakerError` (not bare `Exception`) for expected failure modes. `JsonRpcError` is exported from the public API for WebSocket error handling.
+- **Error handling**: Helpers let a `MoonrakerError` from a failed request through; `docs/advanced/error-handling.md` lists the exceptions. `JsonRpcError` is a `MoonrakerError` too.
 - **Async helpers**: Key helpers have async variants prefixed with `async_` (e.g., `async_get_printer_status`, `async_get_temperatures`).
 
 ### Dependencies

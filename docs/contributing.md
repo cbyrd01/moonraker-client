@@ -28,6 +28,24 @@ MOONRAKER_URL=http://your-printer:7125 uv run pytest tests/ --functional
 scripts/test-debian11.sh
 ```
 
+### What the live tests do to the printer
+
+`tests/functional/` runs against `MOONRAKER_URL`, with `MOONRAKER_API_KEY` if it is set. Without both `MOONRAKER_URL` and `--functional` they are skipped.
+
+- Heat: `test_helpers.py::TestSetTemperature` sets the hotend to 50 °C and the bed to 40 °C, then both to 0.
+- Everything else only reads. Nothing moves, prints, restarts or deletes.
+
+`openapi/tests/` compares a live printer with the spec. It runs against `MOONRAKER_TEST_URL`, a separate variable because these tests change the printer and don't undo everything. Use a test printer.
+
+- Move and print: `test_04_print_lifecycle.py` homes, moves within 50 mm and pauses, resumes and cancels the print. It doesn't heat.
+- Emergency stop and restart: `test_17_recoverable_ops.py` sends an emergency stop, two firmware restarts and a Klipper restart.
+- Delete or replace data that was there before:
+  - `test_05_state_queries.py` empties the job queue.
+  - `test_12_history_ops.py` deletes the oldest job and resets the totals.
+  - `test_13_database_advanced.py` backs up, compacts and restores the database.
+  - `test_14_auth_lifecycle.py` replaces the API key.
+- Delete only what they create: files (`03`, `04`, `05`, `15`), a webcam (`11`), database entries (`05`, `13`) and a user (`14`).
+
 ## Code Quality
 
 ```bash

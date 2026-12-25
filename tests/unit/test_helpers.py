@@ -210,6 +210,14 @@ class TestCheckServerVersion:
         assert supported is True
         assert version == MIN_SUPPORTED_MOONRAKER_VERSION
 
+    @pytest.mark.parametrize(
+        ("version", "expected"),
+        [("v0.8.0-385-gabc", False), ("v0.9.0", True), ("v0.9.3-4-g1234", True)],
+    )
+    def test_minimum_is_0_9(self, mock_client: MagicMock, version: str, expected: bool) -> None:
+        mock_client.server_info.return_value = {"moonraker_version": version}
+        assert check_server_version(mock_client) == (version, expected)
+
     def test_returns_supported_on_newer_version(self, mock_client: MagicMock) -> None:
         mock_client.server_info.return_value = {"moonraker_version": "99.0.0"}
         _, supported = check_server_version(mock_client)

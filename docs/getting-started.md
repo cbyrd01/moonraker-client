@@ -23,12 +23,13 @@ scripts/install-hooks.sh  # secret scan before each commit
 
 ## Moonraker versions
 
-The client follows the API of Moonraker v0.11.0. `check_server_version()` warns below v0.8.0. Older versions answer calls they don't know with 404, which raises `MoonrakerAPIError`:
+The client follows the API of Moonraker v0.11.0 and supports v0.9.0 and newer. `check_server_version()` warns below that.
 
-| Needs | Calls |
-| --- | --- |
-| v0.9.0 | `server_spoolman_*()`, `server_database_backup()`, `server_database_restore()`, `server_database_compact()`, `machine_peripherals_*()`, `machine_update_rollback()`, looking up a webcam by `uid` |
-| v0.10.0 | `machine_update_upgrade()`, `server_analysis_*()`, `machine_td1_*()` |
+These calls need v0.10.0. Older versions answer with 404, which raises `MoonrakerAPIError`:
+
+- `machine_update_upgrade()`
+- `server_analysis_*()`
+- `machine_td1_*()`
 
 ## First Connection
 
