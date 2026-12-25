@@ -102,3 +102,14 @@ await client.connect_websocket(reconnect=True)
 # Disable for one-shot connections
 await client.connect_websocket(reconnect=False)
 ```
+
+Moonraker treats a reconnected client as a new connection. Handlers registered with
+`client.on()` stay in place, but call `identify()` and `subscribe_objects()` again to
+resume status updates.
+
+Moonraker itself accepts a connection with a wrong API key or an expired token, and answers the
+calls made on it with a `JsonRpcError` ("Unauthorized"). `identify()` right after connecting shows
+whether the credentials work.
+
+A proxy in front of Moonraker can reject the handshake. A 401 or 403 raises `MoonrakerAuthError`
+from `connect_websocket()`. During a reconnect it ends the retries instead.
