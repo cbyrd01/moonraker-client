@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## 0.3.0 (2026-12-24)
 
 **Breaking changes**
 
@@ -28,13 +28,18 @@
 - `files_download()` and `files_delete()` quote the file name. `#` and `?` used to cut it short, so a delete could hit a different file.
 - `files_klippy_log()` and `files_moonraker_log()` return the log as `bytes`. They used to fail on every log.
 - An answer that isn't JSON, a redirect or an invalid URL raises a `MoonrakerError`. `files_download()` used to return the body of a redirect as the file.
-- WebSocket calls:
+- WebSocket:
+  - The WebSocket client reconnects after a clean close, such as a Moonraker restart. It used to block the event loop at full CPU.
+  - After a dropped connection, one listener task keeps running. A second one used to start, fail, and set `connection_lost_reason` on a working connection.
+  - `connect_websocket()` raises `MoonrakerAuthError` when a proxy rejects the handshake with 401 or 403, and `MoonrakerConnectionError` for other rejected handshakes. Both used to surface as `websockets` exceptions. Moonraker itself accepts the handshake and refuses the calls instead.
+  - Calling `connect_websocket()` while the client is reconnecting replaces the old connection and keeps its handlers. The old one used to stay open beside the new one, with the handlers attached to it.
   - A call that is waiting when the connection drops fails at once with `WebSocketConnectionError`. It used to wait for the request timeout, or end in `CancelledError` after `disconnect_websocket()`.
   - Notification handlers can make calls. A handler that did so used to block the connection until the request timed out.
   - Connection failures and timeouts are `MoonrakerError`s, and still `ConnectionError` or `TimeoutError`.
   - Answers over 1 MiB work. They used to close the connection.
   - The API key is no longer sent to another host when the server redirects the WebSocket.
   - Connecting twice at once, or disconnecting while connecting, no longer leaves a connection open.
+- `start_print()` raises `FileNotFoundError` only when Moonraker answers 404. Authentication, connection and server errors are no longer reported as a missing file.
 - `restart_firmware()` sends the restart once. It used to send up to three after a timeout, interrupting the restart that was under way.
 - `wait_for_temps()` works for any heater, such as `extruder1` or `heater_generic chamber`. It used to wait for the timeout unless the heater was `extruder` or `heater_bed`.
 - `GcodeMetadata` has `gcode_end_byte` (Moonraker's docs misspell it as `gcode_int_byte`, which stays and is always `None`) and `parsing_errors`, which Moonraker sends since v0.11.0-11.
@@ -43,14 +48,6 @@
 - Corrected the coverage claim: the client covers 117 of the 152 documented REST operations, not all of them.
 - Python 3.9 is the oldest supported version. 3.8 is dropped.
 - The `dev` and `codegen` extras are gone. Development uses `uv sync`; see [Contributing](contributing.md).
-
-## 0.2.1 (unreleased)
-
-- The WebSocket client reconnects after a clean close, such as a Moonraker restart. It used to block the event loop at full CPU.
-- After a dropped connection, one listener task keeps running. A second one used to start, fail, and set `connection_lost_reason` on a working connection.
-- `connect_websocket()` raises `MoonrakerAuthError` when a proxy rejects the handshake with 401 or 403, and `MoonrakerConnectionError` for other rejected handshakes. Both used to surface as `websockets` exceptions. Moonraker itself accepts the handshake and refuses the calls instead.
-- Calling `connect_websocket()` while the client is reconnecting replaces the old connection and keeps its handlers. The old one used to stay open beside the new one, with the handlers attached to it.
-- `start_print()` raises `FileNotFoundError` only when Moonraker answers 404. Authentication, connection and server errors are no longer reported as a missing file.
 
 ## 0.2.0 (2026-04-17)
 
