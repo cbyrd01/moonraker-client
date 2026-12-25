@@ -309,7 +309,7 @@ class WebSocketTransport:
 
         # Use the asyncio-client API explicitly. The top-level
         # ``websockets.connect`` alias is the legacy client on websockets
-        # 13.x (the last line that supports Python 3.8) and the new API
+        # 13.x (the oldest supported) and the new API
         # on 14+. Importing directly from ``websockets.asyncio.client``
         # gives us the same ``additional_headers`` kwarg across both.
         self._connection = await websocket_connect(

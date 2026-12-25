@@ -12,10 +12,10 @@ if [[ ! -d third_party/moonraker/docs/external_api ]]; then
 fi
 
 echo "==> Generating openapi/openapi.yaml from third_party/moonraker"
-python openapi/scripts/generate_openapi.py
+uv run python openapi/scripts/generate_openapi.py
 
 echo "==> Generating Python client code from openapi/openapi.yaml"
-python tools/generate.py
+uv run python tools/generate.py
 
 echo "==> Done. Review with: git diff openapi/openapi.yaml src/moonraker_client/"
 echo "    Reapply any hand-tunes (e.g. _ProgressReader in api/files.py) if clobbered."

@@ -10,27 +10,26 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 # Setup
-python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
+mise install && uv sync && scripts/install-hooks.sh
 
 # Unit tests (no server needed)
-pytest tests/unit/
+uv run pytest tests/unit/
 
 # Functional tests (requires a live Moonraker server)
-MOONRAKER_URL=http://your-printer:7125 pytest tests/functional/ --functional
+MOONRAKER_URL=http://your-printer:7125 uv run pytest tests/functional/ --functional
 
 # All tests
-MOONRAKER_URL=http://your-printer:7125 pytest tests/ --functional
+MOONRAKER_URL=http://your-printer:7125 uv run pytest tests/ --functional
 
 # Lint and format
-ruff check src/ tests/
-ruff format src/ tests/
+uv run ruff check src tests
+uv run ruff format src tests
 
 # Type check
-mypy src/moonraker_client/
+uv run mypy
 
 # Regenerate the OpenAPI spec and Python client code
-# (requires: pip install -e ".[codegen]" and `git submodule update --init`)
+# (requires: `git submodule update --init`)
 ./tools/regenerate_openapi.sh
 ```
 
@@ -61,7 +60,8 @@ mypy src/moonraker_client/
 
 - `httpx>=0.27` - HTTP client (sync + async)
 - `websockets>=13.0` - WebSocket client
-- Dev: `pytest`, `pytest-asyncio`, `pytest-httpx`, `ruff`, `mypy`
+- Dev: dependency groups in `pyproject.toml`, locked in `uv.lock` with a 3-day cooldown. `[tool.uv] override-dependencies` drops the httpx pin of `pytest-httpx`.
+- Tools: `uv`, `gitleaks` and `zizmor`, pinned in `mise.toml` and `mise.lock`
 
 ### Test Structure
 
@@ -73,8 +73,8 @@ mypy src/moonraker_client/
 
 ### Workflows
 
-- `.github/workflows/ci.yml` — runs on every PR and push to `main`. Matrix across Python 3.10–3.13: `ruff check`, `ruff format --check`, `mypy`, `pytest tests/unit/`. Functional tests are not run in CI.
-- `.github/workflows/release.yml` — triggered on `v*.*.*` tag push (and `workflow_dispatch` for TestPyPI-only dry-runs). Three jobs: `build` (sdist + wheel via `python -m build`) → `publish-testpypi` → `publish-pypi`. The PyPI job is gated on a tag ref, so manual dispatch can never reach prod PyPI.
+- `.github/workflows/ci.yml` — runs on every PR and push to `main`. Unit tests on Python 3.9 to 3.15, on 3.9 with the oldest supported dependencies, and on Debian 11 arm64. Lint and mypy run once, on the Python in `.python-version`. A gitleaks scan of the full history and a zizmor audit of the workflows. Functional tests are not run in CI.
+- `.github/workflows/release.yml` — triggered on `v*.*.*` tag push (and `workflow_dispatch` for TestPyPI-only dry-runs). Three jobs: `build` (sdist + wheel via `uv build`) → `publish-testpypi` → `publish-pypi`. The PyPI job is gated on a tag ref, so manual dispatch can never reach prod PyPI.
 
 ### PyPI Trusted Publishing (OIDC — no API tokens)
 
@@ -95,7 +95,7 @@ GitHub environments (*Settings → Environments*):
 - `testpypi` — no restrictions.
 - `pypi` — required reviewer (cbyrd01); deployment refs restricted to `v*.*.*` tags on branch `main`.
 
-Attestations (PEP 740) are emitted automatically by `pypa/gh-action-pypi-publish@release/v1`; no separate Sigstore step.
+Attestations (PEP 740) are emitted automatically by `pypa/gh-action-pypi-publish`; no separate Sigstore step.
 
 ### Cutting a release
 
