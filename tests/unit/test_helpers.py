@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -15,6 +15,8 @@ from moonraker_client.exceptions import (
 )
 from moonraker_client.helpers import (
     MIN_SUPPORTED_MOONRAKER_VERSION,
+    PrinterStatus,
+    async_get_printer_status,
     check_server_version,
     get_print_progress,
     get_printer_status,
@@ -119,6 +121,53 @@ class TestGetPrinterStatus:
         assert status.state == "ready"
         assert status.klippy_connected is True
         assert "extruder" in status.temperatures
+
+    @pytest.mark.parametrize("state", ["printing", "paused", "cancelled", "complete", "error"])
+    async def test_print_state(self, state: str) -> None:
+        """Moonraker keeps the last job in print_stats. Only the state says that it ended."""
+        answers = {
+            "printer_info": {"state": "ready", "state_message": "Printer is ready"},
+            "server_info": {"klippy_connected": True, "klippy_state": "ready"},
+            "printer_objects_query": {
+                "eventtime": 1101.5,
+                "status": {
+                    "print_stats": {
+                        "filename": "benchy.gcode",
+                        "total_duration": 4901.2,
+                        "print_duration": 4823.7,
+                        "filament_used": 5210.4,
+                        "state": state,
+                        "message": "",
+                        "info": {"total_layer": None, "current_layer": None},
+                    },
+                    "virtual_sdcard": {
+                        "file_path": None,
+                        "progress": 0.0,
+                        "is_active": False,
+                        "file_position": 0,
+                        "file_size": 0,
+                    },
+                },
+            },
+        }
+        sync_client = MagicMock(**{f"{name}.return_value": a for name, a in answers.items()})
+        async_client = AsyncMock(**{f"{name}.return_value": a for name, a in answers.items()})
+        for status in (
+            get_printer_status(sync_client),
+            await async_get_printer_status(async_client),
+        ):
+            assert status.print_state == state
+            assert status.filename == "benchy.gcode"
+
+    def test_print_state_is_unknown_while_klipper_is_down(self, mock_client: MagicMock) -> None:
+        mock_client.printer_info.return_value = {"state": "error", "state_message": "mcu"}
+        mock_client.server_info.return_value = {}
+        mock_client.printer_objects_query.side_effect = MoonrakerAPIError("x", status_code=503)
+        assert get_printer_status(mock_client).print_state is None
+
+    def test_print_state_is_optional_for_callers(self) -> None:
+        status = PrinterStatus("ready", "", "pi", "v0.13.0", None, 0.0, 0.0, {}, True, "ready")
+        assert status.print_state is None
 
 
 class TestStartPrint:
