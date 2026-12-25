@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "moonraker-client"
-version = "0.2.1"
+version = "0.3.0"
 description = "Python client library for the Moonraker API"
 readme = "README.md"
 license = "GPL-3.0"

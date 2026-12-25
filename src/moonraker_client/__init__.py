@@ -19,7 +19,7 @@ from moonraker_client.exceptions import (
     MoonrakerTimeoutError,
 )
 
-__version__ = "0.2.1"
+__version__ = "0.3.0"
 
 from moonraker_client import helpers
 

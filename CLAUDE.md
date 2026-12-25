@@ -102,7 +102,7 @@ Attestations (PEP 740) are emitted automatically by `pypa/gh-action-pypi-publish
 1. Bump the version in **both** places (they must match; the build job verifies this):
    - `pyproject.toml` → `[project] version = "X.Y.Z"`
    - `src/moonraker_client/__init__.py` → `__version__ = "X.Y.Z"`
-2. Commit: `release: vX.Y.Z`.
+2. Run `uv lock` and date the entry in `docs/changelog.md`. Commit: `release: vX.Y.Z`.
 3. Tag and push:
    ```bash
    git tag vX.Y.Z
