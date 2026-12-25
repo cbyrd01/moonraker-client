@@ -16,7 +16,7 @@ from conftest import check_printer_health, BASE_URL
 from jsonschema.validators import Draft202012Validator
 
 SPEC_PATH = Path(__file__).parent.parent / "openapi.yaml"
-WS_URL = "ws://192.168.1.212:7125/websocket"
+WS_URL = BASE_URL.replace("http", "ws", 1) + "/websocket"
 
 
 @pytest.fixture(scope="module")

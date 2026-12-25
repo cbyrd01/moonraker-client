@@ -28,7 +28,7 @@ The Python client is maintained by hand. See `docs/contributing.md` for how a sp
 - `openapi.yaml` — the spec (OpenAPI 3.1.0)
 - `index.html` — Redoc viewer; open directly in a browser to render `openapi.yaml`
 - `scripts/` — generator that parses markdown API docs into the spec
-- `tests/` — conformance tests that exercise a live Moonraker against the spec (not run by default; see their own `pytest.ini`)
+- `tests/` — conformance tests that exercise a live Moonraker against the spec (not run by default). They print, delete files, send an emergency stop and restart Klipper, so they only run against the printer named in `MOONRAKER_TEST_URL`
 
 ## Viewing
 

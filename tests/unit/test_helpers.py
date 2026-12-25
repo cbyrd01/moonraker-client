@@ -15,7 +15,6 @@ from moonraker_client.exceptions import (
 )
 from moonraker_client.helpers import (
     MIN_SUPPORTED_MOONRAKER_VERSION,
-    _with_retry,
     check_server_version,
     get_print_progress,
     get_printer_status,
@@ -23,10 +22,12 @@ from moonraker_client.helpers import (
     get_temperatures,
     is_printing,
     list_gcode_files,
+    restart_firmware,
     send_gcode,
     set_bed_temp,
     set_hotend_temp,
     start_print,
+    wait_for_temps,
 )
 
 
@@ -245,62 +246,6 @@ class TestCheckServerVersion:
         assert supported is True
 
 
-class TestWithRetryDecorator:
-    """Bounded retry decorator for transient network failures (Phase 4)."""
-
-    def test_passes_through_on_first_success(self) -> None:
-        call_count = 0
-
-        @_with_retry(max_attempts=3, backoff=(0.0, 0.0, 0.0))
-        def op() -> str:
-            nonlocal call_count
-            call_count += 1
-            return "ok"
-
-        assert op() == "ok"
-        assert call_count == 1
-
-    def test_retries_on_transient_error_then_succeeds(self) -> None:
-        attempts = 0
-
-        @_with_retry(max_attempts=3, backoff=(0.0, 0.0, 0.0))
-        def op() -> str:
-            nonlocal attempts
-            attempts += 1
-            if attempts < 2:
-                raise MoonrakerConnectionError("socket reset")
-            return "ok"
-
-        assert op() == "ok"
-        assert attempts == 2
-
-    def test_gives_up_after_max_attempts(self) -> None:
-        attempts = 0
-
-        @_with_retry(max_attempts=3, backoff=(0.0, 0.0, 0.0))
-        def op() -> str:
-            nonlocal attempts
-            attempts += 1
-            raise MoonrakerTimeoutError("timed out")
-
-        with pytest.raises(MoonrakerTimeoutError):
-            op()
-        assert attempts == 3
-
-    def test_does_not_retry_non_transient_errors(self) -> None:
-        attempts = 0
-
-        @_with_retry(max_attempts=3, backoff=(0.0, 0.0, 0.0))
-        def op() -> str:
-            nonlocal attempts
-            attempts += 1
-            raise ValueError("programming error")
-
-        with pytest.raises(ValueError):
-            op()
-        assert attempts == 1  # Not retried
-
-
 class TestGetSystemHealth:
     def test_returns_health(self, mock_client: MagicMock) -> None:
         mock_client.machine_procstats.return_value = {
@@ -317,3 +262,35 @@ class TestGetSystemHealth:
         assert health["cpu_temp"] == 45.0
         assert health["system_uptime"] == 86400.0
         assert health["websocket_connections"] == 3
+
+
+class TestRestartFirmware:
+    @pytest.mark.parametrize("error", [MoonrakerTimeoutError, MoonrakerConnectionError])
+    def test_request_is_sent_once(self, mock_client: MagicMock, error: type[Exception]) -> None:
+        """After a timeout the printer may be restarting. "ready" would not prove that it did."""
+        mock_client.firmware_restart.side_effect = error("no answer")
+        mock_client.printer_info.return_value = {"state": "ready"}
+        with pytest.raises(error):
+            restart_firmware(mock_client, timeout=0.05, poll_interval=0.01)
+        mock_client.firmware_restart.assert_called_once_with()
+
+    def test_waits_until_ready(self, mock_client: MagicMock) -> None:
+        mock_client.printer_info.side_effect = [
+            MoonrakerConnectionError("restarting"),
+            {"state": "startup"},
+            {"state": "ready"},
+        ]
+        assert restart_firmware(mock_client, timeout=1, poll_interval=0.01)
+
+
+class TestWaitForTemps:
+    def test_waits_for_the_heaters_it_is_given(self, mock_client: MagicMock) -> None:
+        heaters = {
+            "extruder1": {"temperature": 199.0, "target": 200.0, "power": 0.4},
+            "heater_generic chamber": {"temperature": 50.0, "target": 50.0, "power": 0.1},
+        }
+        mock_client.printer_objects_query.side_effect = lambda objects: {
+            "status": {name: heaters[name] for name in objects if name in heaters}
+        }
+        targets = {"extruder1": 200.0, "heater_generic chamber": 50.0}
+        assert wait_for_temps(mock_client, targets, timeout=0.05, poll_interval=0.01)
