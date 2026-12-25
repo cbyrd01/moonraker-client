@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Iterable
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, BinaryIO
 
 from moonraker_client.exceptions import (
     MoonrakerAPIError,
+    MoonrakerAuthError,
     MoonrakerError,
 )
 
@@ -109,89 +110,112 @@ class PrintProgress:
     message: str
 
 
+_HEATER_FIELDS = ["temperature", "target", "power"]
+_HEATERS: dict[str, list[str] | None] = {
+    "extruder": _HEATER_FIELDS,
+    "heater_bed": _HEATER_FIELDS,
+}
+_PRINT_JOB: dict[str, list[str] | None] = {"print_stats": None, "virtual_sdcard": None}
+
+
+def _parse_temperatures(status: dict[str, Any]) -> dict[str, TemperatureReading]:
+    return {
+        name: TemperatureReading(
+            current=data.get("temperature", 0.0),
+            target=data.get("target", 0.0),
+            power=data.get("power", 0.0),
+        )
+        for name, data in status.items()
+        if isinstance(data, dict) and "temperature" in data
+    }
+
+
+def _parse_progress(status: dict[str, Any]) -> PrintProgress | None:
+    print_stats = status.get("print_stats", {})
+    filename = print_stats.get("filename", "")
+    if not filename:
+        return None
+    return PrintProgress(
+        filename=filename,
+        progress_pct=round(status.get("virtual_sdcard", {}).get("progress", 0.0) * 100, 1),
+        elapsed=print_stats.get("print_duration", 0.0),
+        state=print_stats.get("state", "unknown"),
+        message=print_stats.get("message", ""),
+    )
+
+
+def _parse_is_printing(status: dict[str, Any]) -> bool:
+    state: str = status.get("print_stats", {}).get("state", "")
+    return state == "printing"
+
+
+def _parse_printer_status(
+    printer_info: dict[str, Any], server_info: dict[str, Any], status: dict[str, Any]
+) -> PrinterStatus:
+    print_stats = status.get("print_stats", {})
+    return PrinterStatus(
+        state=printer_info.get("state", "unknown"),
+        state_message=printer_info.get("state_message", ""),
+        hostname=printer_info.get("hostname", ""),
+        software_version=printer_info.get("software_version", ""),
+        filename=print_stats.get("filename") or None,
+        progress=status.get("virtual_sdcard", {}).get("progress", 0.0),
+        print_duration=print_stats.get("print_duration", 0.0),
+        temperatures=_parse_temperatures(status),
+        klippy_connected=server_info.get("klippy_connected", False),
+        klippy_state=server_info.get("klippy_state", "unknown"),
+    )
+
+
+def _is_klipper_not_ready(error: MoonrakerAPIError, printer_info: dict[str, Any]) -> bool:
+    """Whether a refused query is explained by the state that Klipper reports."""
+    return not isinstance(error, MoonrakerAuthError) and printer_info.get("state") != "ready"
+
+
 def get_printer_status(client: MoonrakerClient) -> PrinterStatus:
-    """Get a comprehensive printer status snapshot.
+    """Get a printer status snapshot.
 
     Combines printer/info, server/info, and object queries into a single
     status object.
+
+    While Klipper isn't ready, for example after a config error, it can refuse the
+    query for temperatures and the print job. Those fields are then empty, and
+    ``state`` and ``state_message`` say why.
 
     Args:
         client: A connected MoonrakerClient.
 
     Returns:
         PrinterStatus with all relevant info.
+
+    Raises:
+        MoonrakerError: If any other request fails.
     """
     printer_info = client.printer_info()
     server_info = client.server_info()
-    temps = get_temperatures(client)
-
-    # Query print stats if available
-    filename = None
-    progress = 0.0
-    print_duration = 0.0
+    status: dict[str, Any] = {}
     try:
-        result = client.printer_objects_query(
-            {
-                "print_stats": None,
-                "virtual_sdcard": None,
-            }
-        )
-        status = result.get("status", {})
-        print_stats = status.get("print_stats", {})
-        vsd = status.get("virtual_sdcard", {})
-        filename = print_stats.get("filename") or None
-        progress = vsd.get("progress", 0.0)
-        print_duration = print_stats.get("print_duration", 0.0)
-    except MoonrakerError:
-        pass
-
-    return PrinterStatus(
-        state=printer_info.get("state", "unknown"),
-        state_message=printer_info.get("state_message", ""),
-        hostname=printer_info.get("hostname", ""),
-        software_version=printer_info.get("software_version", ""),
-        filename=filename,
-        progress=progress,
-        print_duration=print_duration,
-        temperatures=temps,
-        klippy_connected=server_info.get("klippy_connected", False),
-        klippy_state=server_info.get("klippy_state", "unknown"),
-    )
+        status = client.printer_objects_query({**_HEATERS, **_PRINT_JOB}).get("status", {})
+    except MoonrakerAPIError as error:
+        if not _is_klipper_not_ready(error, printer_info):
+            raise
+    return _parse_printer_status(printer_info, server_info, status)
 
 
 def get_temperatures(client: MoonrakerClient) -> dict[str, TemperatureReading]:
-    """Get current temperatures for all heaters.
+    """Get the current temperatures of the first extruder and the bed.
 
     Args:
         client: A connected MoonrakerClient.
 
     Returns:
-        Dict mapping heater names to TemperatureReading objects.
-        Typical keys: "extruder", "heater_bed".
+        Dict mapping heater names to TemperatureReading objects. Heaters that the
+        printer doesn't have are left out.
+
+    Raises:
+        MoonrakerError: If the request fails.
     """
-    return _query_temperatures(client, ["extruder", "heater_bed"])
-
-
-def _query_temperatures(
-    client: MoonrakerClient, heaters: Iterable[str]
-) -> dict[str, TemperatureReading]:
-    try:
-        result = client.printer_objects_query(
-            {name: ["temperature", "target", "power"] for name in heaters}
-        )
-    except MoonrakerError:
-        return {}
-
-    status = result.get("status", {})
-    temps: dict[str, TemperatureReading] = {}
-    for name, data in status.items():
-        if isinstance(data, dict) and "temperature" in data:
-            temps[name] = TemperatureReading(
-                current=data.get("temperature", 0.0),
-                target=data.get("target", 0.0),
-                power=data.get("power", 0.0),
-            )
-    return temps
+    return _parse_temperatures(client.printer_objects_query(_HEATERS).get("status", {}))
 
 
 def is_printing(client: MoonrakerClient) -> bool:
@@ -201,14 +225,14 @@ def is_printing(client: MoonrakerClient) -> bool:
         client: A connected MoonrakerClient.
 
     Returns:
-        True if a print is in progress.
+        True if a print is in progress. A paused print isn't.
+
+    Raises:
+        MoonrakerError: If the request fails. The printer may then be printing.
     """
-    try:
-        result = client.printer_objects_query({"print_stats": ["state"]})
-        state: str = result.get("status", {}).get("print_stats", {}).get("state", "")
-        return state == "printing"
-    except MoonrakerError:
-        return False
+    return _parse_is_printing(
+        client.printer_objects_query({"print_stats": ["state"]}).get("status", {})
+    )
 
 
 def get_print_progress(client: MoonrakerClient) -> PrintProgress | None:
@@ -219,32 +243,11 @@ def get_print_progress(client: MoonrakerClient) -> PrintProgress | None:
 
     Returns:
         PrintProgress if a file is loaded, None otherwise.
+
+    Raises:
+        MoonrakerError: If the request fails.
     """
-    try:
-        result = client.printer_objects_query(
-            {
-                "print_stats": None,
-                "virtual_sdcard": None,
-            }
-        )
-    except MoonrakerError:
-        return None
-
-    status = result.get("status", {})
-    print_stats = status.get("print_stats", {})
-    vsd = status.get("virtual_sdcard", {})
-
-    filename = print_stats.get("filename", "")
-    if not filename:
-        return None
-
-    return PrintProgress(
-        filename=filename,
-        progress_pct=round(vsd.get("progress", 0.0) * 100, 1),
-        elapsed=print_stats.get("print_duration", 0.0),
-        state=print_stats.get("state", "unknown"),
-        message=print_stats.get("message", ""),
-    )
+    return _parse_progress(client.printer_objects_query(_PRINT_JOB).get("status", {}))
 
 
 def start_print(client: MoonrakerClient, filename: str) -> str:
@@ -339,6 +342,9 @@ def wait_for_temps(
 ) -> bool:
     """Wait for heaters to reach target temperatures.
 
+    A dropped connection or an error from Klipper doesn't end the wait, because either
+    can pass. A refused key does.
+
     Args:
         client: A connected MoonrakerClient.
         targets: Dict of heater names to target temps. The names are Klipper's object
@@ -348,21 +354,42 @@ def wait_for_temps(
         poll_interval: Time between temperature polls.
 
     Returns:
-        True if all targets reached within timeout, False otherwise.
+        True if all targets were reached within the timeout. False if the printer
+        answered at the end and they were not.
+
+    Raises:
+        MoonrakerAuthError: At once, if Moonraker refuses the request.
+        MoonrakerError: After the timeout, if the last request failed.
     """
-    start = time.monotonic()
-    while time.monotonic() - start < timeout:
-        temps = _query_temperatures(client, targets)
-        all_reached = True
-        for name, target in targets.items():
-            reading = temps.get(name)
-            if reading is None or abs(reading.current - target) > tolerance:
-                all_reached = False
-                break
-        if all_reached:
-            return True
+
+    def reached() -> bool:
+        query: dict[str, list[str] | None] = dict.fromkeys(targets, _HEATER_FIELDS)
+        temps = _parse_temperatures(client.printer_objects_query(query).get("status", {}))
+        return all(
+            name in temps and abs(temps[name].current - target) <= tolerance
+            for name, target in targets.items()
+        )
+
+    return _wait_until(reached, timeout, poll_interval)
+
+
+def _wait_until(condition: Callable[[], bool], timeout: float, poll_interval: float) -> bool:
+    """Check until the condition holds. See ``wait_for_temps()`` for the errors."""
+    end = time.monotonic() + timeout
+    while True:
+        error: MoonrakerError | None = None
+        try:
+            if condition():
+                return True
+        except MoonrakerAuthError:
+            raise
+        except MoonrakerError as exc:
+            error = exc
+        if time.monotonic() >= end:
+            if error is not None:
+                raise error
+            return False
         time.sleep(poll_interval)
-    return False
 
 
 def list_gcode_files(client: MoonrakerClient, sort_by: str = "modified") -> list[dict[str, Any]]:
@@ -434,30 +461,29 @@ def restart_firmware(
 ) -> bool:
     """Restart Klipper firmware and wait for it to become ready.
 
+    A connection that drops during the restart is expected and doesn't end the wait. A
+    refused key does.
+
     Args:
         client: A connected MoonrakerClient.
         timeout: Max seconds to wait for ready state.
         poll_interval: Seconds between status checks.
 
     Returns:
-        True if Klipper reached ready state, False on timeout.
+        True if Klipper reached ready state. False if it answered at the end of the
+        timeout and was not ready.
 
     Raises:
         MoonrakerError: If the restart request fails. It is not sent again: after a timeout
-            it may have reached the printer.
+            it may have reached the printer. Also after the timeout, if the last status
+            check failed.
+        MoonrakerAuthError: At once, if Moonraker refuses a request.
     """
     client.firmware_restart()
-    start = time.monotonic()
-    while time.monotonic() - start < timeout:
-        time.sleep(poll_interval)
-        try:
-            info = client.printer_info()
-            if info.get("state") == "ready":
-                return True
-        except MoonrakerError:
-            # Server may be temporarily unreachable during firmware restart
-            continue
-    return False
+    time.sleep(poll_interval)
+    return _wait_until(
+        lambda: bool(client.printer_info().get("state") == "ready"), timeout, poll_interval
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -469,89 +495,29 @@ async def async_get_printer_status(client: AsyncMoonrakerClient) -> PrinterStatu
     """Async version of get_printer_status."""
     printer_info = await client.printer_info()
     server_info = await client.server_info()
-    temps = await async_get_temperatures(client)
-
-    filename = None
-    progress = 0.0
-    print_duration = 0.0
+    status: dict[str, Any] = {}
     try:
-        result = await client.printer_objects_query({"print_stats": None, "virtual_sdcard": None})
+        result = await client.printer_objects_query({**_HEATERS, **_PRINT_JOB})
         status = result.get("status", {})
-        print_stats = status.get("print_stats", {})
-        vsd = status.get("virtual_sdcard", {})
-        filename = print_stats.get("filename") or None
-        progress = vsd.get("progress", 0.0)
-        print_duration = print_stats.get("print_duration", 0.0)
-    except MoonrakerError:
-        pass
-
-    return PrinterStatus(
-        state=printer_info.get("state", "unknown"),
-        state_message=printer_info.get("state_message", ""),
-        hostname=printer_info.get("hostname", ""),
-        software_version=printer_info.get("software_version", ""),
-        filename=filename,
-        progress=progress,
-        print_duration=print_duration,
-        temperatures=temps,
-        klippy_connected=server_info.get("klippy_connected", False),
-        klippy_state=server_info.get("klippy_state", "unknown"),
-    )
+    except MoonrakerAPIError as error:
+        if not _is_klipper_not_ready(error, printer_info):
+            raise
+    return _parse_printer_status(printer_info, server_info, status)
 
 
 async def async_get_temperatures(client: AsyncMoonrakerClient) -> dict[str, TemperatureReading]:
     """Async version of get_temperatures."""
-    try:
-        result = await client.printer_objects_query(
-            {
-                "extruder": ["temperature", "target", "power"],
-                "heater_bed": ["temperature", "target", "power"],
-            }
-        )
-    except MoonrakerError:
-        return {}
-
-    status = result.get("status", {})
-    temps: dict[str, TemperatureReading] = {}
-    for name, data in status.items():
-        if isinstance(data, dict) and "temperature" in data:
-            temps[name] = TemperatureReading(
-                current=data.get("temperature", 0.0),
-                target=data.get("target", 0.0),
-                power=data.get("power", 0.0),
-            )
-    return temps
+    result = await client.printer_objects_query(_HEATERS)
+    return _parse_temperatures(result.get("status", {}))
 
 
 async def async_get_print_progress(client: AsyncMoonrakerClient) -> PrintProgress | None:
     """Async version of get_print_progress."""
-    try:
-        result = await client.printer_objects_query({"print_stats": None, "virtual_sdcard": None})
-    except MoonrakerError:
-        return None
-
-    status = result.get("status", {})
-    print_stats = status.get("print_stats", {})
-    vsd = status.get("virtual_sdcard", {})
-
-    filename = print_stats.get("filename", "")
-    if not filename:
-        return None
-
-    return PrintProgress(
-        filename=filename,
-        progress_pct=round(vsd.get("progress", 0.0) * 100, 1),
-        elapsed=print_stats.get("print_duration", 0.0),
-        state=print_stats.get("state", "unknown"),
-        message=print_stats.get("message", ""),
-    )
+    result = await client.printer_objects_query(_PRINT_JOB)
+    return _parse_progress(result.get("status", {}))
 
 
 async def async_is_printing(client: AsyncMoonrakerClient) -> bool:
     """Async version of is_printing."""
-    try:
-        result = await client.printer_objects_query({"print_stats": ["state"]})
-        state: str = result.get("status", {}).get("print_stats", {}).get("state", "")
-        return state == "printing"
-    except MoonrakerError:
-        return False
+    result = await client.printer_objects_query({"print_stats": ["state"]})
+    return _parse_is_printing(result.get("status", {}))
