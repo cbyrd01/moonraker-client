@@ -47,3 +47,11 @@ class MoonrakerAuthError(MoonrakerAPIError):
 
 class MoonrakerTimeoutError(MoonrakerError):
     """Raised when a request times out."""
+
+
+class WebSocketConnectionError(MoonrakerConnectionError, ConnectionError):
+    """The WebSocket is not connected, or closed before an answer arrived."""
+
+
+class WebSocketTimeoutError(MoonrakerTimeoutError, TimeoutError):
+    """No answer to a WebSocket request, or to the connection attempt, arrived in time."""

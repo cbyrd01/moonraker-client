@@ -13,6 +13,13 @@
 - `files_download()` and `files_delete()` quote the file name. `#` and `?` used to cut it short, so a delete could hit a different file.
 - `files_klippy_log()` and `files_moonraker_log()` return the log as `bytes`. They used to fail on every log.
 - An answer that isn't JSON, a redirect or an invalid URL raises a `MoonrakerError`. `files_download()` used to return the body of a redirect as the file.
+- WebSocket calls:
+  - A call that is waiting when the connection drops fails at once with `WebSocketConnectionError`. It used to wait for the request timeout, or end in `CancelledError` after `disconnect_websocket()`.
+  - Notification handlers can make calls. A handler that did so used to block the connection until the request timed out.
+  - Connection failures and timeouts are `MoonrakerError`s, and still `ConnectionError` or `TimeoutError`.
+  - Answers over 1 MiB work. They used to close the connection.
+  - The API key is no longer sent to another host when the server redirects the WebSocket.
+  - Connecting twice at once, or disconnecting while connecting, no longer leaves a connection open.
 - `GcodeMetadata` has `gcode_end_byte` (Moonraker's docs misspell it as `gcode_int_byte`, which stays and is always `None`) and `parsing_errors`, which Moonraker sends since v0.11.0-11.
 - Corrected the coverage claim: the client covers 117 of the 152 documented REST operations, not all of them.
 - Python 3.9 is the oldest supported version. 3.8 is dropped.

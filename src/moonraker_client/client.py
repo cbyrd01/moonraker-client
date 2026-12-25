@@ -6,6 +6,7 @@ into a single flat namespace.
 
 from __future__ import annotations
 
+import asyncio
 import re
 from collections.abc import Awaitable, Callable
 
@@ -30,14 +31,14 @@ from moonraker_client.api.server import AsyncServerMixin, ServerMixin
 from moonraker_client.api.spoolman import AsyncSpoolmanMixin, SpoolmanMixin
 from moonraker_client.api.updates import AsyncUpdatesMixin, UpdatesMixin
 from moonraker_client.api.webcams import AsyncWebcamsMixin, WebcamsMixin
+from moonraker_client.exceptions import WebSocketConnectionError
 
 #: Signature accepted for WebSocket notification handlers passed to
-#: :meth:`AsyncMoonrakerClient.on`. Handlers receive whatever JSON-RPC
-#: delivers as the notification params — Moonraker sends a ``dict`` for
-#: ``notify_status_update`` but a ``list`` for ``notify_gcode_response``,
-#: so the parameter is typed as ``Any`` and handlers must introspect.
-#: Handlers may be sync or async — the listener loop awaits the return
-#: value if it is a coroutine.
+#: :meth:`AsyncMoonrakerClient.on`. Handlers receive the JSON-RPC params as
+#: a list: ``[status, eventtime]`` for ``notify_status_update``, ``[line]`` for
+#: ``notify_gcode_response``, and an empty list when there are none.
+#: Handlers may be sync or async. They run one at a time, in the order in
+#: which the notifications arrived, and may make calls themselves.
 NotificationHandler = Callable[[Any], Optional[Awaitable[None]]]
 
 #: Signature for file transfer progress callbacks. Invoked with
@@ -215,6 +216,8 @@ class AsyncMoonrakerClient(
             timeout=timeout,
         )
         self._ws: WebSocketTransport | None = None
+        # Created on first use: in Python 3.9 a lock belongs to the loop it is created in.
+        self._connect_lock: asyncio.Lock | None = None
 
     async def _request(
         self,
@@ -273,7 +276,7 @@ class AsyncMoonrakerClient(
 
     def _make_ws_url(self) -> str:
         """Convert the HTTP base URL to a WebSocket URL."""
-        return re.sub(r"^http", "ws", self._base_url) + "/websocket"
+        return re.sub(r"^http", "ws", self._base_url, flags=re.IGNORECASE) + "/websocket"
 
     async def connect_websocket(self, reconnect: bool = True) -> None:
         """Establish a WebSocket connection to the Moonraker server.
@@ -284,21 +287,24 @@ class AsyncMoonrakerClient(
         Args:
             reconnect: If True, automatically reconnect on disconnection.
         """
-        previous = self._ws
-        if previous is not None and previous.is_connected:
-            return
-        self._ws = WebSocketTransport(
-            ws_url=self._make_ws_url(),
-            api_key=self._api_key,
-            token=self._token,
-            reconnect=reconnect,
-            request_timeout=self._timeout,
-        )
-        if previous is not None:
-            # It may still be trying to reconnect.
-            self._ws.copy_handlers(previous)
-            await previous.disconnect()
-        await self._ws.connect()
+        if self._connect_lock is None:
+            self._connect_lock = asyncio.Lock()
+        async with self._connect_lock:
+            previous = self._ws
+            if previous is not None and previous.is_connected:
+                return
+            self._ws = transport = WebSocketTransport(
+                ws_url=self._make_ws_url(),
+                api_key=self._api_key,
+                token=self._token,
+                reconnect=reconnect,
+                request_timeout=self._timeout,
+            )
+            if previous is not None:
+                # It may still be trying to reconnect.
+                transport.copy_handlers(previous)
+                await previous.disconnect()
+            await transport.connect()
 
     async def disconnect_websocket(self) -> None:
         """Close the WebSocket connection."""
@@ -322,7 +328,9 @@ class AsyncMoonrakerClient(
             The result from the JSON-RPC response.
         """
         if self._ws is None:
-            raise ConnectionError("WebSocket is not connected. Call connect_websocket() first.")
+            raise WebSocketConnectionError(
+                "WebSocket is not connected. Call connect_websocket() first."
+            )
         return await self._ws.send_jsonrpc(method, params)
 
     async def identify(
@@ -339,7 +347,8 @@ class AsyncMoonrakerClient(
         Args:
             client_name: Name of the application (e.g. "my-cli-tool").
             version: Version string.
-            client_type: Client type ("web", "mobile", "desktop", "agent").
+            client_type: "web", "mobile", "desktop", "display", "bot", "agent" or "other".
+                Moonraker accepts one agent per client name.
             url: URL to the client application.
 
         Returns:
@@ -379,12 +388,14 @@ class AsyncMoonrakerClient(
 
         Args:
             event: Notification method name (e.g. "notify_status_update").
-            handler: Callable receiving the notification params dict.
-                May return ``None`` (sync) or a coroutine (async) —
-                async handlers are awaited by the listener loop.
+            handler: Callable receiving the list of notification params.
+                May return ``None`` (sync) or a coroutine (async). The next
+                notification waits until it has finished.
         """
         if self._ws is None:
-            raise ConnectionError("WebSocket is not connected. Call connect_websocket() first.")
+            raise WebSocketConnectionError(
+                "WebSocket is not connected. Call connect_websocket() first."
+            )
         self._ws.on_notification(event, handler)
 
     def off(self, event: str, handler: NotificationHandler) -> None:

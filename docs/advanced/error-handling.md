@@ -4,10 +4,12 @@
 
 ```
 MoonrakerError (base)
-  MoonrakerConnectionError  # Cannot connect to server
-  MoonrakerTimeoutError     # Request timed out
-  MoonrakerAPIError         # Server returned an error response
-    MoonrakerAuthError      # 401/403 authentication errors
+  MoonrakerConnectionError    # Cannot connect to server
+    WebSocketConnectionError  # Also a ConnectionError
+  MoonrakerTimeoutError       # Request timed out
+    WebSocketTimeoutError     # Also a TimeoutError
+  MoonrakerAPIError           # Server returned an error response
+    MoonrakerAuthError        # 401/403 authentication errors
 ```
 
 ## Handling Errors
@@ -50,10 +52,16 @@ except MoonrakerError as e:
 JSON-RPC errors over WebSocket raise `JsonRpcError`:
 
 ```python
-from moonraker_client._jsonrpc import JsonRpcError
+from moonraker_client import JsonRpcError
 
 try:
     result = await client.send_jsonrpc("invalid.method")
 except JsonRpcError as e:
     print(f"JSON-RPC error {e.code}: {e.message}")
 ```
+
+`JsonRpcError` is not a `MoonrakerError`. Connection failures and timeouts on the WebSocket are:
+`WebSocketConnectionError` and `WebSocketTimeoutError`, both in `moonraker_client.exceptions`.
+
+After a timeout or a lost connection the request may still have run. Check the printer's state
+before sending a command again.
